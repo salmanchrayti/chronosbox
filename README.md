@@ -21,7 +21,7 @@ ChronosBox is a Go-first CLI intended to run commands in a separate working copy
 | Go module and repository layout | Present |
 | Independent staging copy (no hard links) | Initial implementation |
 | Symlink preservation / special-file rejection | Initial implementation |
-| Deterministic file-level diff | Planned |
+| Deterministic file-level diff with SHA-256 | Initial implementation |
 | Interactive commit and rollback | Planned |
 | OS-level isolation / network namespace | Not implemented |
 | Native CoW snapshots | Not implemented |
@@ -36,7 +36,15 @@ go run ./cmd/chronos snapshot --source . --dest ../chronosbox-stage
 
 The destination must not already exist. The copy excludes Git metadata and ChronosBox's own state directory. This command does not execute the staged project.
 
-## Planned CLI
+Compare the original and staged trees:
+
+```sh
+ go run ./cmd/chronos diff --before . --after ../chronosbox-stage
+```
+
+Add `--json` for structured output. The diff reports added, modified, and deleted paths, file SHA-256 values, permission changes, and symlink target changes. Results are sorted by relative path. `.git` and `.chronosbox` are excluded.
+
+## Available commands
 
 ```sh
 chronos run -- npm install some-package
