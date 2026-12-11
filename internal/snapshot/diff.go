@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
+	"sync"
 )
 
 type EntryKind string
@@ -106,56 +108,88 @@ func scanTree(root string) (map[string]Entry, error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("root must be a real directory: %s", root)
 	}
+	rules, err := loadIgnoreRules(abs)
+	if err != nil {
+		return nil, fmt.Errorf("load ignore rules: %w", err)
+	}
 
 	entries := make(map[string]Entry)
+	type fileToHash struct { absolute, relative string }
+	var files []fileToHash
 	err = filepath.WalkDir(abs, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if path == abs {
-			return nil
-		}
+		if walkErr != nil { return walkErr }
+		if path == abs { return nil }
 		rel, err := filepath.Rel(abs, path)
-		if err != nil {
-			return err
-		}
+		if err != nil { return err }
 		if isControlPath(rel) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
+			if d.IsDir() { return filepath.SkipDir }
 			return nil
 		}
-		rel = filepath.ToSlash(rel)
 		info, err := os.Lstat(path)
-		if err != nil {
-			return err
+		if err != nil { return err }
+		rel = filepath.ToSlash(rel)
+		if rel != ignoreFileName && rules.ignored(rel, info.IsDir()) {
+			if info.IsDir() { return filepath.SkipDir }
+			return nil
 		}
-
 		entry := Entry{Path: rel, Mode: info.Mode().Perm()}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
 			entry.Kind = Symlink
 			entry.LinkTarget, err = os.Readlink(path)
-			if err != nil {
-				return err
-			}
+			if err != nil { return err }
 		case info.IsDir():
 			entry.Kind = Directory
 		case info.Mode().IsRegular():
 			entry.Kind = RegularFile
-			entry.SHA256, err = hashFile(path)
-			if err != nil {
-				return err
-			}
+			files = append(files, fileToHash{absolute: path, relative: rel})
 		default:
 			return fmt.Errorf("unsupported file type at %q: %s", rel, info.Mode())
 		}
 		entries[rel] = entry
 		return nil
 	})
-	if err != nil {
-		return nil, err
+	if err != nil { return nil, err }
+
+	// Hash regular files with a bounded worker pool. This overlaps I/O on
+	// large trees without creating one goroutine or open descriptor per file.
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 { workers = 1 }
+	if workers > 8 { workers = 8 }
+	if workers > len(files) { workers = len(files) }
+	if workers == 0 { return entries, nil }
+
+	type hashResult struct { relative, hash string; err error }
+	jobs := make(chan fileToHash)
+	results := make(chan hashResult, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for file := range jobs {
+				hash, err := hashFile(file.absolute)
+				results <- hashResult{relative: file.relative, hash: hash, err: err}
+			}
+		}()
 	}
+	go func() {
+		for _, file := range files { jobs <- file }
+		close(jobs)
+		wg.Wait()
+		close(results)
+	}()
+	var hashErr error
+	for result := range results {
+		if result.err != nil {
+			if hashErr == nil { hashErr = fmt.Errorf("hash %q: %w", result.relative, result.err) }
+			continue
+		}
+		entry := entries[result.relative]
+		entry.SHA256 = result.hash
+		entries[result.relative] = entry
+	}
+	if hashErr != nil { return nil, hashErr }
 	return entries, nil
 }
 
