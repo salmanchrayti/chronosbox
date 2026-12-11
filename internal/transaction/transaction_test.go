@@ -64,3 +64,25 @@ func TestBeginRejectsNestedWorkspace(t *testing.T) {
 	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
 	if _, err := Begin(source, filepath.Join(source, ".chronosbox", "tx")); err == nil { t.Fatal("expected overlapping paths to be rejected") }
 }
+
+func TestCommitProtectsNestedGitDirectory(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.MkdirAll(filepath.Join(source, "nested", ".git"), 0o755); err != nil { t.Fatal(err) }
+	write(t, source, "nested/.git/config", "keep")
+	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
+	if err := os.RemoveAll(filepath.Join(tx.Worktree, "nested")); err != nil { t.Fatal(err) }
+	if err := tx.Commit(); err == nil { t.Fatal("expected protected nested .git directory to block commit") }
+	if _, err := os.Stat(filepath.Join(source, "nested", ".git", "config")); err != nil { t.Fatalf("protected git data was lost: %v", err) }
+}
+
+func TestOpenAndDiffTransaction(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
+	write(t, tx.Worktree, "new.txt", "staged")
+	opened, err := Open(workspace); if err != nil { t.Fatal(err) }
+	changes, err := opened.Diff(); if err != nil { t.Fatal(err) }
+	if len(changes) != 1 || changes[0].Path != "new.txt" { t.Fatalf("unexpected transaction diff: %#v", changes) }
+}
