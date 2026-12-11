@@ -18,7 +18,7 @@
 
 ## v0.2.0 — better review and performance
 
-- [ ] Unified text diffs
+- [x] Unified text diffs (bounded UTF-8 text; binary/large-file fallback)
 - [ ] Native copy-on-write acceleration where available
 - [ ] Ignore rules and large-tree performance work
 - [ ] More complete metadata preservation
