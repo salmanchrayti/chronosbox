@@ -4,7 +4,6 @@ package transaction
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,5 +68,4 @@ func TestRunCancellationStopsProcessGroup(t *testing.T) {
 		if time.Now().After(deadline) { t.Fatalf("descendant process %d still exists (probe: %v)", pid, err) }
 		time.Sleep(20 * time.Millisecond)
 	}
-	_ = fmt.Sprintf("")
 }
