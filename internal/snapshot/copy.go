@@ -90,7 +90,7 @@ func CopyTree(src, dst string) error {
 			return os.Symlink(link, target)
 		case info.IsDir():
 			if err := os.Mkdir(target, 0o700); err != nil { return err }
-			directories = append(directories, struct { source, target string; modTime time.Time }{path, target, info.ModTime(), info.Mode().Perm()})
+			directories = append(directories, struct { source, target string; modTime time.Time; mode fs.FileMode }{path, target, info.ModTime(), info.Mode().Perm()})
 			return nil
 		case info.Mode().IsRegular():
 			cloned, err := tryCloneFile(path, target, info.Mode().Perm())
