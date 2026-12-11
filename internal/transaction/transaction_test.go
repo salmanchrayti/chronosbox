@@ -177,6 +177,7 @@ func TestRunCancellationStopsChild(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	executable, err := os.Executable()
 	if err != nil { t.Fatal(err) }
+	t.Setenv("CHRONOSBOX_TEST_SLEEP", "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
