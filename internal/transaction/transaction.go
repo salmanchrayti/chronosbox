@@ -1,0 +1,225 @@
+package transaction
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/salmanchrayti/chronosbox/internal/snapshot"
+)
+
+const (
+	stateFile = "transaction.json"
+	active    = "active"
+	committed = "committed"
+)
+
+type Metadata struct {
+	Source string `json:"source"`
+	State  string `json:"state"`
+}
+
+type Transaction struct {
+	Root     string
+	Metadata Metadata
+	Baseline string
+	Worktree string
+}
+
+// Begin creates an immutable baseline and an independent working copy.
+// The workspace must be separate from the source tree.
+func Begin(source, workspace string) (*Transaction, error) {
+	src, err := filepath.Abs(source)
+	if err != nil { return nil, fmt.Errorf("resolve source: %w", err) }
+	root, err := filepath.Abs(workspace)
+	if err != nil { return nil, fmt.Errorf("resolve workspace: %w", err) }
+	if pathsOverlap(src, root) { return nil, fmt.Errorf("workspace and source must not contain one another") }
+	info, err := os.Lstat(src)
+	if err != nil { return nil, fmt.Errorf("inspect source: %w", err) }
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 { return nil, fmt.Errorf("source must be a real directory") }
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		if err == nil { return nil, fmt.Errorf("workspace already exists: %s", root) }
+		return nil, fmt.Errorf("inspect workspace: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(root), 0o755); err != nil { return nil, err }
+	if err := os.Mkdir(root, 0o700); err != nil { return nil, fmt.Errorf("create workspace: %w", err) }
+	ok := false
+	defer func() { if !ok { _ = os.RemoveAll(root) } }()
+	baseline := filepath.Join(root, "baseline")
+	worktree := filepath.Join(root, "worktree")
+	if err := snapshot.CopyTree(src, baseline); err != nil { return nil, fmt.Errorf("create baseline: %w", err) }
+	if err := snapshot.CopyTree(src, worktree); err != nil { return nil, fmt.Errorf("create worktree: %w", err) }
+	tx := &Transaction{Root: root, Metadata: Metadata{Source: src, State: active}, Baseline: baseline, Worktree: worktree}
+	if err := tx.save(); err != nil { return nil, err }
+	ok = true
+	return tx, nil
+}
+
+func Open(workspace string) (*Transaction, error) {
+	root, err := filepath.Abs(workspace)
+	if err != nil { return nil, err }
+	info, err := os.Lstat(root)
+	if err != nil { return nil, err }
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 { return nil, fmt.Errorf("workspace must be a real directory") }
+	data, err := os.ReadFile(filepath.Join(root, stateFile))
+	if err != nil { return nil, fmt.Errorf("read transaction metadata: %w", err) }
+	var meta Metadata
+	if err := json.Unmarshal(data, &meta); err != nil { return nil, fmt.Errorf("decode transaction metadata: %w", err) }
+	if meta.Source == "" || (meta.State != active && meta.State != committed) { return nil, fmt.Errorf("invalid transaction metadata") }
+	return &Transaction{Root: root, Metadata: meta, Baseline: filepath.Join(root, "baseline"), Worktree: filepath.Join(root, "worktree")}, nil
+}
+
+func (tx *Transaction) save() error {
+	data, err := json.MarshalIndent(tx.Metadata, "", "  ")
+	if err != nil { return err }
+	tmp := filepath.Join(tx.Root, stateFile+".tmp")
+	if err := os.WriteFile(tmp, data, 0o600); err != nil { return err }
+	return os.Rename(tmp, filepath.Join(tx.Root, stateFile))
+}
+
+func (tx *Transaction) Diff() ([]snapshot.Change, error) {
+	if tx.Metadata.State != active { return nil, fmt.Errorf("transaction is %s", tx.Metadata.State) }
+	return snapshot.Diff(tx.Baseline, tx.Worktree)
+}
+
+// Commit applies staged changes after checking that the source still matches
+// the baseline. Each filesystem operation is recoverable on an ordinary
+// returned error, but the whole-tree update is not crash-atomic.
+func (tx *Transaction) Commit() error {
+	if tx.Metadata.State != active { return fmt.Errorf("transaction is %s", tx.Metadata.State) }
+	conflicts, err := snapshot.Diff(tx.Baseline, tx.Metadata.Source)
+	if err != nil { return fmt.Errorf("check source conflicts: %w", err) }
+	if len(conflicts) != 0 { return fmt.Errorf("source changed since transaction began (%d conflicting paths); commit refused", len(conflicts)) }
+	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
+	if err != nil { return fmt.Errorf("inspect staged changes: %w", err) }
+	if err := applyChanges(tx.Metadata.Source, tx.Worktree, tx.Root, changes); err != nil {
+		return fmt.Errorf("commit failed (applied operations were rolled back where possible): %w", err)
+	}
+	tx.Metadata.State = committed
+	if err := tx.save(); err != nil {
+		return fmt.Errorf("changes were applied but transaction state could not be saved: %w", err)
+	}
+	return nil
+}
+
+// Rollback discards the workspace. It never modifies the source tree.
+func (tx *Transaction) Rollback() error {
+	if tx.Metadata.State != active { return fmt.Errorf("transaction is %s", tx.Metadata.State) }
+	return os.RemoveAll(tx.Root)
+}
+
+type undo struct { path, backup string; existed bool; mode os.FileMode }
+
+func applyChanges(source, staged, workspace string, changes []snapshot.Change) error {
+	ordered := append([]snapshot.Change(nil), changes...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		a, b := ordered[i], ordered[j]
+		// Remove deepest paths first so directories become empty before removal.
+		if a.Status == snapshot.Deleted && b.Status != snapshot.Deleted { return true }
+		if b.Status == snapshot.Deleted && a.Status != snapshot.Deleted { return false }
+		if a.Status == snapshot.Deleted && b.Status == snapshot.Deleted { return depth(a.Path) > depth(b.Path) }
+		// Create parent directories before their children.
+		if a.After != nil && a.After.Kind == snapshot.Directory && (b.After == nil || b.After.Kind != snapshot.Directory) { return true }
+		if b.After != nil && b.After.Kind == snapshot.Directory && (a.After == nil || a.After.Kind != snapshot.Directory) { return false }
+		return a.Path < b.Path
+	})
+	undoLog := make([]undo, 0, len(ordered))
+	backupRoot := filepath.Join(workspace, "undo")
+	if err := os.Mkdir(backupRoot, 0o700); err != nil { return err }
+	for i, change := range ordered {
+		target, err := safeTarget(source, change.Path)
+		if err != nil { return rollback(source, undoLog, err) }
+		u := undo{path: target, backup: filepath.Join(backupRoot, fmt.Sprintf("%06d", i))}
+		info, statErr := os.Lstat(target)
+		if statErr == nil {
+			u.existed = true
+			u.mode = info.Mode()
+			if err := copyObject(target, u.backup, info); err != nil { return rollback(source, undoLog, err) }
+		} else if !os.IsNotExist(statErr) { return rollback(source, undoLog, statErr) }
+		undoLog = append(undoLog, u)
+		if change.After != nil && change.Before != nil && change.Before.Kind == snapshot.Directory && change.After.Kind == snapshot.Directory {
+			if err := os.Chmod(target, change.After.Mode); err != nil { return rollback(source, undoLog, err) }
+			continue
+		}
+		if u.existed {
+			if err := os.RemoveAll(target); err != nil { return rollback(source, undoLog, err) }
+		}
+		if change.After != nil {
+			src := filepath.Join(staged, filepath.FromSlash(change.Path))
+			info, err := os.Lstat(src)
+			if err != nil { return rollback(source, undoLog, err) }
+			if err := ensureSafeParents(source, change.Path); err != nil { return rollback(source, undoLog, err) }
+			if err := copyObject(src, target, info); err != nil { return rollback(source, undoLog, err) }
+		}
+	}
+	return nil
+}
+
+func rollback(_ string, log []undo, cause error) error {
+	var restoreErr error
+	for i := len(log)-1; i >= 0; i-- {
+		u := log[i]
+		if err := os.RemoveAll(u.path); err != nil && restoreErr == nil { restoreErr = err }
+		if u.existed {
+			info, err := os.Lstat(u.backup)
+			if err == nil { err = copyObject(u.backup, u.path, info) }
+			if err != nil && restoreErr == nil { restoreErr = err }
+		}
+	}
+	if restoreErr != nil { return fmt.Errorf("%v; rollback also failed: %w", cause, restoreErr) }
+	return cause
+}
+
+func safeTarget(root, rel string) (string, error) {
+	if rel == "" || filepath.IsAbs(rel) || strings.Contains(rel, "\\") || filepath.Clean(filepath.FromSlash(rel)) != filepath.FromSlash(rel) || rel == "." || strings.HasPrefix(rel, "../") {
+		return "", fmt.Errorf("unsafe transaction path %q", rel)
+	}
+	if err := ensureSafeParents(root, rel); err != nil { return "", err }
+	return filepath.Join(root, filepath.FromSlash(rel)), nil
+}
+
+func ensureSafeParents(root, rel string) error {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	current := root
+	for _, part := range parts[:len(parts)-1] {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil { return err }
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 { return fmt.Errorf("unsafe parent directory for %q", rel) }
+	}
+	return nil
+}
+
+func copyObject(src, dst string, info os.FileInfo) error {
+	switch {
+	case info.Mode()&os.ModeSymlink != 0:
+		link, err := os.Readlink(src); if err != nil { return err }; return os.Symlink(link, dst)
+	case info.IsDir():
+		if err := os.Mkdir(dst, info.Mode().Perm()); err != nil { return err }
+		entries, err := os.ReadDir(src); if err != nil { return err }
+		for _, entry := range entries {
+			from, to := filepath.Join(src, entry.Name()), filepath.Join(dst, entry.Name())
+			childInfo, err := os.Lstat(from); if err != nil { return err }
+			if err := copyObject(from, to, childInfo); err != nil { return err }
+		}
+		return nil
+	case info.Mode().IsRegular():
+		data, err := os.ReadFile(src); if err != nil { return err }; return os.WriteFile(dst, data, info.Mode().Perm())
+	default:
+		return fmt.Errorf("unsupported file type at %s: %s", src, info.Mode())
+	}
+}
+
+func pathsOverlap(a, b string) bool {
+	rel, err := filepath.Rel(a, b)
+	if err != nil { return true }
+	if rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) { return true }
+	rel, err = filepath.Rel(b, a)
+	if err != nil { return true }
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+func depth(path string) int { return strings.Count(path, "/") }
