@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/salmanchrayti/chronosbox/internal/snapshot"
 )
@@ -170,7 +171,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 	}
 
 	undoLog := make([]undo, 0, len(ordered))
-	type pendingMode struct { path string; mode os.FileMode; depth int }
+	type pendingMode struct { path string; mode os.FileMode; modTime int64; depth int }
 	var modes []pendingMode
 	backupRoot := filepath.Join(workspace, backupDir)
 	if err := os.Mkdir(backupRoot, 0o700); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
@@ -199,7 +200,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 			return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
 		}
 		if change.After != nil && change.Before != nil && change.Before.Kind == snapshot.Directory && change.After.Kind == snapshot.Directory {
-			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path)})
 			continue
 		}
 		if change.After != nil && change.After.Kind == snapshot.Directory && (change.Before == nil || change.Before.Kind != snapshot.Directory) {
@@ -225,6 +226,8 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 	sort.Slice(modes, func(i, j int) bool { return modes[i].depth > modes[j].depth })
 	for _, item := range modes {
 		if err := os.Chmod(item.path, item.mode); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
+		stamp := time.Unix(0, item.modTime)
+		if err := os.Chtimes(item.path, stamp, stamp); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 	}
 	if err := appendJournal(workspace, journalRecord{Type: "committed"}); err != nil {
 		return rollbackWithJournal(source, workspace, undoLog, err)
@@ -292,7 +295,8 @@ func copyObject(src, dst string, info os.FileInfo) error {
 			childInfo, err := os.Lstat(from); if err != nil { return err }
 			if err := copyObject(from, to, childInfo); err != nil { return err }
 		}
-		return os.Chmod(dst, info.Mode().Perm())
+		if err := os.Chmod(dst, info.Mode().Perm()); err != nil { return err }
+		return os.Chtimes(dst, info.ModTime(), info.ModTime())
 	case info.Mode().IsRegular():
 		in, err := os.Open(src); if err != nil { return err }
 		defer in.Close()
@@ -302,7 +306,7 @@ func copyObject(src, dst string, info os.FileInfo) error {
 		closeErr := out.Close()
 		if copyErr != nil { _ = os.Remove(dst); return copyErr }
 		if closeErr != nil { _ = os.Remove(dst); return closeErr }
-		return nil
+		return os.Chtimes(dst, info.ModTime(), info.ModTime())
 	default:
 		return fmt.Errorf("unsupported file type at %s: %s", src, info.Mode())
 	}
