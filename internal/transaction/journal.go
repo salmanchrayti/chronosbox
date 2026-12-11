@@ -221,6 +221,8 @@ func syncBackup(path string) error {
 				return err
 			}
 		}
+		// Directory-handle Sync is not supported consistently on Windows.
+		// Regular backup files are flushed individually above.
 		return nil
 	}
 	file, err := os.Open(path)
