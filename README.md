@@ -1,12 +1,18 @@
 # ChronosBox
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.22 or newer" />
+  <img src="https://img.shields.io/badge/License-MIT-yellow.svg?logo=opensourceinitiative&logoColor=white" alt="MIT License" />
+  <img src="https://github.com/salmanchrayti/chronosbox/actions/workflows/ci.yml/badge.svg" alt="CI" />
+</p>
+
 **Git-like transactions for commands that change your filesystem.**
 
 ChronosBox is a Go-first CLI for creating a separate working copy, reviewing filesystem changes, and applying or discarding those changes.
 
 > **Early development:** this is not a security sandbox. It does not yet provide OS-level filesystem isolation, network isolation, process containment, or protection from hostile commands. Use only trusted code.
 
-## Design invariants
+## 🧭 Design invariants
 
 1. **No hard-link snapshots.** Writes to a staged file cannot mutate the source through a shared inode.
 2. **Do not follow symlinks while walking.** Preserve symlinks as links and reject unsupported special files.
@@ -14,7 +20,7 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 4. **Make side effects explicit.** A filesystem copy is not a network, process, or OS sandbox.
 5. **Review before apply.** Commit checks that the source still matches the transaction baseline before applying staged changes.
 
-## Current capabilities
+## 🧰 Current capabilities
 
 | Capability | Status |
 |---|---|
@@ -28,7 +34,7 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Worktree command runner with optional clean environment | Implemented; not sandboxed |
 | OS isolation, network policy, process-tree containment | Not implemented |
 
-## Transaction workflow
+## 🔄 Transaction workflow
 
 Start a transaction. The workspace must be a new directory outside the source tree:
 
@@ -73,7 +79,7 @@ chronos rollback --workspace ../my-project.chronos-tx
 
 Rollback removes the transaction workspace. A committed transaction cannot be rolled back by this command.
 
-## Low-level commands
+## 🛠️ Low-level commands
 
 Create a standalone copy:
 
@@ -90,7 +96,7 @@ chronos diff --before . --after ../chronosbox-stage --json
 
 Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded.
 
-## Development
+## 🧪 Development
 
 Requirements: Go 1.22 or newer.
 
@@ -99,14 +105,14 @@ go test ./...
 go vet ./...
 ```
 
-## Security
+## 🛡️ Security
 
 Read [SECURITY.md](SECURITY.md) before use. The command runner does not prevent a process from accessing files outside the worktree, using the network, spawning background processes, or changing user/system state. `--clean-env` reduces inherited environment variables; it is not an isolation boundary. Interrupt handling requests cancellation of the direct child process, not guaranteed termination of its entire process tree. Do not run hostile code with the expectation that ChronosBox contains it.
 
-## Author
+## 👤 Author
 
 **Salman Chrayti** — [@salmanchrayti](https://github.com/salmanchrayti)
 
-## License
+## ⚖️ License
 
 MIT. See [LICENSE](LICENSE).
