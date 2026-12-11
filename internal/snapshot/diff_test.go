@@ -180,6 +180,7 @@ func TestDiffDetectsModificationTimeChange(t *testing.T) {
 		path := filepath.Join(dir, "same.txt")
 		if err := os.WriteFile(path, []byte("same bytes"), 0o644); err != nil { t.Fatal(err) }
 		if err := os.Chtimes(path, stamp, stamp); err != nil { t.Fatal(err) }
+		if err := os.Chtimes(dir, stampA, stampA); err != nil { t.Fatal(err) }
 	}
 	changes, err := Diff(before, after); if err != nil { t.Fatal(err) }
 	if len(changes) != 1 || changes[0].Path != "same.txt" { t.Fatalf("expected timestamp-only modification, got %#v", changes) }
