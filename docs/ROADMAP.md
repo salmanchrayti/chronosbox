@@ -13,7 +13,7 @@
 - [x] Command runner with explicit working directory and optional clean environment
 - [x] Unix process-group supervision with graceful then forced termination
 - [x] Windows Job Object supervision with kill-on-close (post-start assignment race documented)
-- [ ] Durable crash-recovery journal
+- [x] Durable crash-recovery journal (explicit recovery; not crash-atomic)
 - [x] End-to-end tests on Linux, macOS, and Windows
 
 ## v0.2.0 — better review and performance
