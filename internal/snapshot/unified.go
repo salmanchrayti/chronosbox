@@ -66,7 +66,7 @@ func UnifiedTextDiff(before, after []byte, path string) (patch string, ok bool, 
 		out.WriteByte(op.kind)
 		out.WriteString(op.text)
 		if !strings.HasSuffix(op.text, "\n") {
-			out.WriteString("\\ No newline at end of file\n")
+			out.WriteString("\n\\ No newline at end of file\n")
 		}
 	}
 	return out.String(), true, nil
