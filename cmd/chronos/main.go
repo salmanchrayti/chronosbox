@@ -94,7 +94,7 @@ func runCommit(args []string) {
 	tx, err := transaction.Open(*workspace); if err != nil { fatal(1, "commit", err) }
 	if err := tx.Commit(); err != nil { fatal(1, "commit", err) }
 	fmt.Println("transaction committed")
-	fmt.Fprintln(os.Stderr, "warning: commit is recoverable for ordinary returned errors, but is not crash-atomic")
+	fmt.Fprintln(os.Stderr, "warning: interrupted commits require chronos recover; commit is not crash-atomic")
 }
 
 func runRollback(args []string) {
