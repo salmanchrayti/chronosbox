@@ -78,3 +78,18 @@ func TestIgnoreInvalidPatternFailsClosed(t *testing.T) {
 		t.Fatal("expected malformed pattern to fail")
 	}
 }
+
+func TestDiffUsesBeforeTreeIgnoreRulesOnBothSides(t *testing.T) {
+	before, after := makeTree(t)
+	if err := os.WriteFile(filepath.Join(before, ignoreFileName), []byte("*.tmp\n"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(after, ignoreFileName), []byte("!*.tmp\n"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(before, "ignored.tmp"), []byte("old"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(after, "ignored.tmp"), []byte("new"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(after, "new.tmp"), []byte("new"), 0o600); err != nil { t.Fatal(err) }
+
+	changes, err := Diff(before, after)
+	if err != nil { t.Fatal(err) }
+	if len(changes) != 1 || changes[0].Path != ignoreFileName || changes[0].Status != Modified {
+		t.Fatalf("comparison did not consistently use before-tree ignore rules: %#v", changes)
+	}
+}
