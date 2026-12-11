@@ -81,9 +81,9 @@ func TestE2ECommitWorkflow(t *testing.T) {
 	diff := runE2ECLI(t, "tx-diff", "--workspace", workspace)
 	for _, expected := range []string{
 		"modified edit.txt",
-		"deleted remove.txt",
-		"added command-output.txt",
-		"added nested/new.txt",
+		"deleted  remove.txt",
+		"added    command-output.txt",
+		"added    nested/new.txt",
 	} {
 		if !strings.Contains(diff, expected) {
 			t.Errorf("transaction diff does not contain %q:\n%s", expected, diff)
