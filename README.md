@@ -25,7 +25,9 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Capability | Status |
 |---|---|
 | Independent staging copy (no hard links) | Implemented |
-| Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |\n| Ignore rules | Root-level `.chronosignore` patterns shared by copy and diff |\n| Large-tree diff performance | Bounded parallel SHA-256 hashing (up to 8 workers) |
+| Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |
+| Ignore rules | Root-level `.chronosignore` patterns shared by copy and diff |
+| Large-tree diff performance | Bounded parallel SHA-256 hashing (up to 8 workers) |
 | Symlink preservation / special-file rejection | Implemented |
 | Deterministic file-level diff with SHA-256 | Implemented |
 | Unified text patches | Implemented for bounded UTF-8 text files; binary/large files fall back to metadata and hashes |
