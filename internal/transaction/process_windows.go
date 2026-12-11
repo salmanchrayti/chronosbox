@@ -13,6 +13,8 @@ import (
 const (
 	jobObjectExtendedLimitInformation = 9
 	jobObjectLimitKillOnJobClose       = 0x00002000
+	processTerminate                   = 0x0001
+	processSetQuota                    = 0x0100
 )
 
 type ioCounters struct {
@@ -46,12 +48,13 @@ type extendedLimitInformation struct {
 }
 
 var (
-	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
-	procCreateJobObjectW     = kernel32.NewProc("CreateJobObjectW")
-	procSetInformationJob   = kernel32.NewProc("SetInformationJobObject")
-	procAssignProcessToJob  = kernel32.NewProc("AssignProcessToJobObject")
-	procTerminateJobObject  = kernel32.NewProc("TerminateJobObject")
-	procCloseHandle         = kernel32.NewProc("CloseHandle")
+	kernel32                = syscall.NewLazyDLL("kernel32.dll")
+	procCreateJobObjectW    = kernel32.NewProc("CreateJobObjectW")
+	procSetInformationJob  = kernel32.NewProc("SetInformationJobObject")
+	procAssignProcessToJob = kernel32.NewProc("AssignProcessToJobObject")
+	procTerminateJobObject = kernel32.NewProc("TerminateJobObject")
+	procOpenProcess        = kernel32.NewProc("OpenProcess")
+	procCloseHandle        = kernel32.NewProc("CloseHandle")
 )
 
 // runSupervised assigns the child to a Windows Job Object configured to
@@ -69,10 +72,19 @@ func runSupervised(ctx context.Context, cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	if err := assignToJob(job, syscall.Handle(cmd.Process.Handle)); err != nil {
+
+	process, err := openProcessForJob(cmd.Process.Pid)
+	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return fmt.Errorf("assign command to Windows job object: %w", err)
+		return fmt.Errorf("open command process for job assignment: %w", err)
+	}
+	assignErr := assignToJob(job, process)
+	closeWindowsHandle(process)
+	if assignErr != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("assign command to Windows job object: %w", assignErr)
 	}
 
 	wait := make(chan error, 1)
@@ -91,6 +103,18 @@ func runSupervised(ctx context.Context, cmd *exec.Cmd) error {
 		<-wait
 		return ctx.Err()
 	}
+}
+
+func openProcessForJob(pid int) (syscall.Handle, error) {
+	r1, _, callErr := procOpenProcess.Call(
+		processTerminate|processSetQuota,
+		0,
+		uintptr(uint32(pid)),
+	)
+	if r1 == 0 {
+		return 0, callErr
+	}
+	return syscall.Handle(r1), nil
 }
 
 func createKillOnCloseJob() (syscall.Handle, error) {
