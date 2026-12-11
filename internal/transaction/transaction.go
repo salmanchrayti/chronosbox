@@ -135,6 +135,9 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 		u := undo{path: target, backup: filepath.Join(backupRoot, fmt.Sprintf("%06d", i))}
 		info, statErr := os.Lstat(target)
 		if statErr == nil {
+			if info.IsDir() && (change.After == nil || change.After.Kind != snapshot.Directory) {
+				if err := rejectControlDirectories(target); err != nil { return rollback(source, undoLog, err) }
+			}
 			u.existed = true
 			u.mode = info.Mode()
 			if err := copyObject(target, u.backup, info); err != nil { return rollback(source, undoLog, err) }
@@ -223,3 +226,14 @@ func pathsOverlap(a, b string) bool {
 }
 
 func depth(path string) int { return strings.Count(path, "/") }
+
+func rejectControlDirectories(root string) error {
+	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil { return err }
+		if path == root { return nil }
+		if entry.IsDir() && (entry.Name() == ".git" || entry.Name() == ".chronosbox") {
+			return fmt.Errorf("refusing to replace directory containing protected control directory %q", path)
+		}
+		return nil
+	})
+}
