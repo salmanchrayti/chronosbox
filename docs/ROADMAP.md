@@ -11,6 +11,8 @@
 - [x] Commit undo on ordinary returned errors (not crash-atomic)
 - [x] Rollback by discarding an active workspace
 - [x] Command runner with explicit working directory and optional clean environment
+- [x] Unix process-group supervision with graceful then forced termination
+- [ ] Windows Job Object descendant supervision
 - [ ] Durable crash-recovery journal
 - [ ] End-to-end tests on Linux, macOS, and Windows
 
@@ -26,7 +28,7 @@
 - [ ] Linux namespaces and mount isolation
 - [ ] macOS sandbox integration
 - [ ] Network policy
-- [ ] Process-tree supervision
+- [ ] OS-enforced process, filesystem, and network containment
 - [ ] Structured JSON output for automation and agents
 
 A feature is not complete merely because its interface exists. It needs implementation, tests, and documented limitations.
