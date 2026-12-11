@@ -54,11 +54,13 @@ type Change struct {
 // directories (.git and .chronosbox) are excluded from both trees.
 // Unsupported filesystem objects cause an error rather than being ignored.
 func Diff(beforeRoot, afterRoot string) ([]Change, error) {
-	before, err := scanTree(beforeRoot)
+	rules, err := loadIgnoreRules(beforeRoot)
+	if err != nil { return nil, fmt.Errorf("load ignore rules: %w", err) }
+	before, err := scanTree(beforeRoot, rules)
 	if err != nil {
 		return nil, fmt.Errorf("scan before tree: %w", err)
 	}
-	after, err := scanTree(afterRoot)
+	after, err := scanTree(afterRoot, rules)
 	if err != nil {
 		return nil, fmt.Errorf("scan after tree: %w", err)
 	}
@@ -96,7 +98,7 @@ func Diff(beforeRoot, afterRoot string) ([]Change, error) {
 	return changes, nil
 }
 
-func scanTree(root string) (map[string]Entry, error) {
+func scanTree(root string, rules ignoreRules) (map[string]Entry, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -108,11 +110,6 @@ func scanTree(root string) (map[string]Entry, error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("root must be a real directory: %s", root)
 	}
-	rules, err := loadIgnoreRules(abs)
-	if err != nil {
-		return nil, fmt.Errorf("load ignore rules: %w", err)
-	}
-
 	entries := make(map[string]Entry)
 	type fileToHash struct { absolute, relative string }
 	var files []fileToHash
