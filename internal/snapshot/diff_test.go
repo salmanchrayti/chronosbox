@@ -71,3 +71,16 @@ func TestDiffRejectsSymlinkRoot(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil { t.Skipf("symlink unavailable: %v", err) }
 	if _, err := Diff(real, link); err == nil { t.Fatal("expected symlink root to be rejected") }
 }
+
+
+func TestDiffIgnoresNestedControlDirectories(t *testing.T) {
+	before, after := makeTree(t)
+	for _, root := range []string{before, after} {
+		if err := os.MkdirAll(filepath.Join(root, "nested", ".git"), 0o755); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(filepath.Join(root, "nested", ".git", "config"), []byte("same"), 0o600); err != nil { t.Fatal(err) }
+	}
+	if err := os.RemoveAll(filepath.Join(after, "nested", ".git")); err != nil { t.Fatal(err) }
+	got, err := Diff(before, after)
+	if err != nil { t.Fatal(err) }
+	if len(got) != 0 { t.Fatalf("nested control directory appeared in diff: %#v", got) }
+}
