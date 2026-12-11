@@ -23,3 +23,10 @@ The transaction manager compares the source tree with its baseline before applyi
 Commit applies paths individually and keeps an in-memory undo log. It attempts to restore already-applied paths when an ordinary operation returns an error. The undo log is not durable, so a crash, power loss, forced termination, or rollback failure can leave a partially applied source tree. Keep independent backups and do not use this prototype for critical data.
 
 The diff intentionally excludes `.git` and `.chronosbox`. Commit also refuses to replace or delete a directory containing either protected control directory. The transaction manager does not yet preserve all filesystem metadata (for example ownership, ACLs, extended attributes, and timestamps).
+
+
+## Command runner limitations
+
+The command runner sets the child process working directory to the transaction worktree, but does not restrict filesystem access. Commands run with the caller's OS privileges and can read or modify files outside the worktree, access the network, and start background or descendant processes. Interrupt handling cancels the direct child process; process-tree termination is not guaranteed.
+
+By default the child inherits the caller's environment. The optional `--clean-env` mode retains a small cross-platform allowlist (PATH, home, temporary-directory, and essential Windows system variables). This is convenience hardening only, not a security boundary: executables and scripts can still access other resources available to the user.
