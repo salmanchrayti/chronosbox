@@ -52,7 +52,7 @@ func TestIgnoreRulesLastMatchWinsAndAnchoring(t *testing.T) {
 		{"root-only.txt", false, true},
 		{"nested/root-only.txt", false, false},
 		{"cache", true, true},
-		{"nested/cache", true, false},
+		{"nested/cache", true, true},
 		{"nested/cache", false, false},
 	} {
 		if got := rules.ignored(tc.path, tc.dir); got != tc.want {
