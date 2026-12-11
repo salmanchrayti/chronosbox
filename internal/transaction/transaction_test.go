@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"time"
 
 	"github.com/salmanchrayti/chronosbox/internal/snapshot"
 )
@@ -268,4 +269,25 @@ func TestRollbackRecoversPendingCommitBeforeDiscard(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if string(got) != "before" { t.Fatalf("rollback left source as %q", got) }
 	if _, err := os.Lstat(workspace); !os.IsNotExist(err) { t.Fatalf("workspace still exists: %v", err) }
+}
+
+
+func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.MkdirAll(filepath.Join(source, "nested"), 0o755); err != nil { t.Fatal(err) }
+	write(t, source, "nested/file.txt", "before")
+	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
+	fileStamp := time.Date(2022, 3, 4, 5, 6, 7, 0, time.UTC)
+	dirStamp := fileStamp.Add(3 * time.Hour)
+	stagedFile := filepath.Join(tx.Worktree, "nested", "file.txt")
+	if err := os.WriteFile(stagedFile, []byte("after"), 0o640); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(stagedFile, fileStamp, fileStamp); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(filepath.Join(tx.Worktree, "nested"), dirStamp, dirStamp); err != nil { t.Fatal(err) }
+	if err := tx.Commit(); err != nil { t.Fatal(err) }
+	for _, pair := range [][2]string{{stagedFile, filepath.Join(source, "nested", "file.txt")}, {filepath.Join(tx.Worktree, "nested"), filepath.Join(source, "nested")}} {
+		want, err := os.Stat(pair[0]); if err != nil { t.Fatal(err) }
+		got, err := os.Stat(pair[1]); if err != nil { t.Fatal(err) }
+		if !got.ModTime().Equal(want.ModTime()) { t.Errorf("%s modtime = %s, want %s", pair[1], got.ModTime(), want.ModTime()) }
+	}
 }
