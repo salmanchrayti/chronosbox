@@ -1,0 +1,117 @@
+// Package snapshot provides filesystem primitives for isolated working copies.
+// It does not provide operating-system sandboxing.
+package snapshot
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// CopyTree copies src into dst without hard links and without following symlinks.
+// dst must not exist. Special files are rejected rather than silently skipped.
+func CopyTree(src, dst string) error {
+	srcAbs, err := filepath.Abs(src)
+	if err != nil {
+		return fmt.Errorf("resolve source: %w", err)
+	}
+	dstAbs, err := filepath.Abs(dst)
+	if err != nil {
+		return fmt.Errorf("resolve destination: %w", err)
+	}
+	if srcAbs == dstAbs {
+		return fmt.Errorf("source and destination are identical")
+	}
+	if _, err := os.Lstat(dstAbs); !os.IsNotExist(err) {
+		if err == nil {
+			return fmt.Errorf("destination already exists: %s", dstAbs)
+		}
+		return fmt.Errorf("inspect destination: %w", err)
+	}
+
+	rootInfo, err := os.Lstat(srcAbs)
+	if err != nil {
+		return fmt.Errorf("inspect source: %w", err)
+	}
+	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("source must be a real directory")
+	}
+	if err := os.Mkdir(dstAbs, rootInfo.Mode().Perm()); err != nil {
+		return fmt.Errorf("create destination: %w", err)
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.RemoveAll(dstAbs)
+		}
+	}()
+
+	err = filepath.WalkDir(srcAbs, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if path == srcAbs {
+			return nil
+		}
+		rel, err := filepath.Rel(srcAbs, path)
+		if err != nil {
+			return err
+		}
+		if rel == ".git" || rel == ".chronosbox" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		target := filepath.Join(dstAbs, rel)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		switch {
+		case info.Mode()&os.ModeSymlink != 0:
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		case info.IsDir():
+			return os.Mkdir(target, info.Mode().Perm())
+		case info.Mode().IsRegular():
+			return copyFile(path, target, info.Mode().Perm())
+		default:
+			return fmt.Errorf("unsupported file type at %q: %s", rel, info.Mode())
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("copy tree: %w", err)
+	}
+	ok = true
+	return nil
+}
+
+func copyFile(src, dst string, mode fs.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		_ = os.Remove(dst)
+		return copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(dst)
+		return closeErr
+	}
+	return nil
+}
