@@ -26,6 +26,16 @@ ChronosBox is a Go-first CLI intended to run commands in a separate working copy
 | OS-level isolation / network namespace | Not implemented |
 | Native CoW snapshots | Not implemented |
 
+## Available command
+
+Build and create a separate filesystem copy:
+
+```sh
+go run ./cmd/chronos snapshot --source . --dest ../chronosbox-stage
+```
+
+The destination must not already exist. The copy excludes Git metadata and ChronosBox's own state directory. This command does not execute the staged project.
+
 ## Planned CLI
 
 ```sh
@@ -35,7 +45,7 @@ chronos commit
 chronos rollback
 ```
 
-Until OS isolation is implemented and audited, treat commands as trusted code only. A future run command will not imply network or process isolation.
+These transaction commands are not implemented yet. Until OS isolation is implemented and audited, treat any future command execution as trusted code only; a filesystem copy does not imply network or process isolation.
 
 ## Development
 
