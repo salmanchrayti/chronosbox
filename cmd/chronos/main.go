@@ -22,6 +22,7 @@ func main() {
 	case "tx-diff": runTransactionDiff(os.Args[2:])
 	case "commit": runCommit(os.Args[2:])
 	case "rollback": runRollback(os.Args[2:])
+	case "recover": runRecover(os.Args[2:])
 	case "run": runCommand(os.Args[2:])
 	default: usage(); os.Exit(2)
 	}
@@ -35,6 +36,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "  chronos tx-diff --workspace DIR [--json]")
 	fmt.Fprintln(os.Stderr, "  chronos commit --workspace DIR")
 	fmt.Fprintln(os.Stderr, "  chronos rollback --workspace DIR")
+	fmt.Fprintln(os.Stderr, "  chronos recover --workspace DIR")
 	fmt.Fprintln(os.Stderr, "  chronos run --workspace DIR [--clean-env] -- COMMAND [ARG...]")
 }
 
@@ -103,6 +105,15 @@ func runRollback(args []string) {
 	tx, err := transaction.Open(*workspace); if err != nil { fatal(1, "rollback", err) }
 	if err := tx.Rollback(); err != nil { fatal(1, "rollback", err) }
 	fmt.Println("transaction workspace discarded; source was not modified")
+}
+
+func runRecover(args []string) {
+	fs := flag.NewFlagSet("recover", flag.ExitOnError)
+	workspace := fs.String("workspace", "", "transaction workspace")
+	_ = fs.Parse(args)
+	if *workspace == "" { fatal(2, "recover", fmt.Errorf("--workspace is required")) }
+	if err := transaction.Recover(*workspace); err != nil { fatal(1, "recover", err) }
+	fmt.Println("transaction recovery completed; inspect the source tree before continuing")
 }
 
 func printChanges(changes []snapshot.Change, asJSON bool) {
