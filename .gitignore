@@ -1,0 +1,4 @@
+.chronosbox/
+coverage.out
+*.test
+dist/
