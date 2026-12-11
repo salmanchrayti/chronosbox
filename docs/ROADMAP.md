@@ -14,7 +14,7 @@
 - [x] Unix process-group supervision with graceful then forced termination
 - [x] Windows Job Object supervision with kill-on-close (post-start assignment race documented)
 - [ ] Durable crash-recovery journal
-- [ ] End-to-end tests on Linux, macOS, and Windows
+- [x] End-to-end tests on Linux, macOS, and Windows
 
 ## v0.2.0 — better review and performance
 
