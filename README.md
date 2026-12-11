@@ -29,7 +29,7 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Deterministic file-level diff with SHA-256 | Implemented |
 | Transaction workspace with baseline and worktree | Implemented |
 | Source-conflict check before commit | Implemented |
-| Commit rollback for ordinary returned errors | Implemented; not crash-atomic |
+| Durable commit recovery journal | Implemented; manual recovery, not crash-atomic |
 | Discard staged workspace | Implemented |
 | Worktree command runner with optional clean environment | Implemented; not sandboxed |
 | Process supervision | Unix process groups and Windows Job Objects; Windows has a brief post-start assignment race |
@@ -70,7 +70,17 @@ Apply staged changes:
 chronos commit --workspace ../my-project.chronos-tx
 ```
 
-Commit is refused if the source tree has changed since the transaction began. Changes are applied path by path, with an in-process undo log for ordinary errors. This is **not crash-atomic**: power loss or process termination during application can leave a partially updated tree. Do not treat the undo log as a durable recovery journal.
+Commit is refused if the source tree has changed since the transaction began. Before each source mutation, ChronosBox stores the original path under `recovery-backups/` and appends a flushed operation record to `recovery.jsonl`. A durable commit marker distinguishes a completed commit from an interrupted one.
+
+If the process stops during commit, keep the workspace intact and run:
+
+```sh
+chronos recover --workspace ../my-project.chronos-tx
+```
+
+Without a committed marker, recovery restores the recorded paths in reverse order. If the committed marker exists, recovery finalizes the transaction metadata instead. Recovery is repeatable if it is interrupted while restoring.
+
+This is still **not crash-atomic**: the source may be partially updated until recovery is run. The journal and regular backup files are flushed, but directory-entry durability is not guaranteed uniformly across operating systems and filesystems, so this is not a guarantee against sudden power loss or storage failure. The source-conflict check is not a lock; concurrent external writers can still race with commit or recovery. Keep independent backups and preserve the transaction workspace until recovery or commit has completed.
 
 Discard an active transaction without changing the source:
 
@@ -78,7 +88,7 @@ Discard an active transaction without changing the source:
 chronos rollback --workspace ../my-project.chronos-tx
 ```
 
-Rollback removes the transaction workspace. A committed transaction cannot be rolled back by this command.
+Rollback removes the transaction workspace. If a commit journal is pending, it first attempts recovery; a committed transaction cannot be rolled back by this command.
 
 ## 🛠️ Low-level commands
 
