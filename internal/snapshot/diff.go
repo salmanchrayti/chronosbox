@@ -130,7 +130,7 @@ func scanTree(root string, rules ignoreRules) (map[string]Entry, error) {
 			if info.IsDir() { return filepath.SkipDir }
 			return nil
 		}
-		entry := Entry{Path: rel, Mode: info.Mode().Perm(), ModTime: info.ModTime().UnixNano()}
+		entry := Entry{Path: rel, Mode: info.Mode().Perm()}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
 			entry.Kind = Symlink
@@ -138,8 +138,10 @@ func scanTree(root string, rules ignoreRules) (map[string]Entry, error) {
 			if err != nil { return err }
 		case info.IsDir():
 			entry.Kind = Directory
+			entry.ModTime = info.ModTime().UnixNano()
 		case info.Mode().IsRegular():
 			entry.Kind = RegularFile
+			entry.ModTime = info.ModTime().UnixNano()
 			files = append(files, fileToHash{absolute: path, relative: rel})
 		default:
 			return fmt.Errorf("unsupported file type at %q: %s", rel, info.Mode())
