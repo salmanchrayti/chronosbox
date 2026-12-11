@@ -28,8 +28,9 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |
 | Ignore rules | Root-level `.chronosignore` patterns shared by copy and diff |
 | Large-tree diff performance | Bounded parallel SHA-256 hashing (up to 8 workers) |
-| Symlink preservation / special-file rejection | Implemented |
-| Deterministic file-level diff with SHA-256 | Implemented |
+| File and directory permissions and modification times | Preserved in snapshots, diffs, commit, and recovery |
+| Symlink preservation / special-file rejection | Implemented; symlink timestamps are not changed |
+| Deterministic file-level diff with SHA-256 and modification-time detection | Implemented |
 | Unified text patches | Implemented for bounded UTF-8 text files; binary/large files fall back to metadata and hashes |
 | Transaction workspace with baseline and worktree | Implemented |
 | Source-conflict check before commit | Implemented |
@@ -113,7 +114,7 @@ chronos diff --before . --after ../chronosbox-stage --unified
 
 On Linux, regular files are cloned with the filesystem `FICLONE` reflink ioctl when the source filesystem supports it; this is copy-on-write, not a hard link. Unsupported filesystems fall back to a normal independent byte copy. Other operating systems currently use the portable byte-copy path. A clone failure never leaves a partial destination that is treated as a completed copy.
 
-Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
+Snapshots and commits preserve regular-file and directory permission bits and modification times. Diffs report timestamp-only changes as modifications. Directory timestamps are restored after their children are copied or committed. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
 
 
 ## 🧹 Ignore rules and large trees

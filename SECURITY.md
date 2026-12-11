@@ -24,7 +24,7 @@ Commit applies paths individually. Before each mutation, it copies the original 
 
 This is not crash-atomic: the source can remain partially changed until recovery is run. Journal records and regular backup files are flushed, but directory-entry durability is not guaranteed uniformly across operating systems and filesystems. Do not interpret this as protection against power loss, failing storage, corrupted backups, or all filesystem failure modes. The source-conflict check is not a lock, so concurrent external writers can race with commit and recovery. Preserve the workspace and independent backups until the transaction is settled.
 
-The diff intentionally excludes `.git` and `.chronosbox`. Commit also refuses to replace or delete a directory containing either protected control directory. The transaction manager does not yet preserve all filesystem metadata (for example ownership, ACLs, extended attributes, and timestamps).
+The diff intentionally excludes `.git` and `.chronosbox`. Commit also refuses to replace or delete a directory containing either protected control directory. The transaction manager preserves permission bits and modification times for regular files and directories. It does not preserve ownership, ACLs, extended attributes, creation/birth times, access times, or symlink timestamps. Filesystem timestamp precision varies by platform and filesystem.
 
 
 ## Command runner limitations
