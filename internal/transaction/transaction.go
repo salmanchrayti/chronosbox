@@ -279,7 +279,11 @@ func (tx *Transaction) Run(ctx context.Context, command []string, cleanEnv bool)
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("transaction worktree must be a real directory")
 	}
-	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	executable := command[0]
+	if !filepath.IsAbs(executable) && strings.ContainsAny(executable, `/\\`) {
+		executable = filepath.Join(tx.Worktree, executable)
+	}
+	cmd := exec.CommandContext(ctx, executable, command[1:]...)
 	cmd.Dir = tx.Worktree
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
