@@ -25,17 +25,18 @@ func runSupervised(ctx context.Context, cmd *exec.Cmd) error {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 		timer := time.NewTimer(processTerminationGrace)
 		defer timer.Stop()
+		exited := false
 		select {
 		case <-wait:
+			exited = true
+			// Give descendants the same grace period even if the leader exits.
+			<-timer.C
 		case <-timer.C:
 		}
-		// Keep the grace period for descendants even if the group leader exits.
-		if !timer.Stop() {
-			select { case <-timer.C: default: }
-		}
-		time.Sleep(processTerminationGrace)
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		select { case <-wait: default: }
+		if !exited {
+			<-wait
+		}
 		return ctx.Err()
 	}
 }
