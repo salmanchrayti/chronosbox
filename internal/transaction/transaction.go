@@ -129,6 +129,25 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 		if b.After != nil && b.After.Kind == snapshot.Directory && (a.After == nil || a.After.Kind != snapshot.Directory) { return false }
 		return a.Path < b.Path
 	})
+	// Preflight directory removals before applying any child deletions. This
+	// prevents a nested .git/.chronosbox directory from being removed first.
+	for _, change := range ordered {
+		if change.Before == nil || change.Before.Kind != snapshot.Directory ||
+			(change.After != nil && change.After.Kind == snapshot.Directory) {
+			continue
+		}
+		target, err := safeTarget(source, change.Path)
+		if err != nil { return err }
+		info, err := os.Lstat(target)
+		if err != nil {
+			if os.IsNotExist(err) { continue }
+			return err
+		}
+		if info.IsDir() {
+			if err := rejectControlDirectories(target); err != nil { return err }
+		}
+	}
+
 	undoLog := make([]undo, 0, len(ordered))
 	type pendingMode struct { path string; mode os.FileMode; depth int }
 	var modes []pendingMode
