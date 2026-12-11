@@ -1,8 +1,10 @@
 package transaction
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,4 +87,76 @@ func TestOpenAndDiffTransaction(t *testing.T) {
 	opened, err := Open(workspace); if err != nil { t.Fatal(err) }
 	changes, err := opened.Diff(); if err != nil { t.Fatal(err) }
 	if len(changes) != 1 || changes[0].Path != "new.txt" { t.Fatalf("unexpected transaction diff: %#v", changes) }
+}
+
+
+func TestCommandRunnerHelper(t *testing.T) {
+	if os.Getenv("CHRONOSBOX_TEST_HELPER") != "1" {
+		return
+	}
+	if err := os.WriteFile("runner-output.txt", []byte("ran in worktree"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunExecutesInsideWorktree(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := Begin(source, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CHRONOSBOX_TEST_HELPER", "1")
+	command := []string{executable, "-test.run=^TestCommandRunnerHelper$"}
+	if err := tx.Run(context.Background(), command, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(tx.Worktree, "runner-output.txt"))
+	if err != nil {
+		t.Fatalf("command did not write in worktree: %v", err)
+	}
+	if string(got) != "ran in worktree" {
+		t.Fatalf("unexpected helper output: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(source, "runner-output.txt")); !os.IsNotExist(err) {
+		t.Fatalf("command wrote outside worktree: %v", err)
+	}
+}
+
+func TestCleanEnvironmentAllowlist(t *testing.T) {
+	got := cleanEnvironment([]string{
+		"PATH=/bin", "HOME=/home/test", "SECRET_TOKEN=do-not-pass",
+		"TMP=/tmp", "SystemRoot=C:\\Windows",
+	})
+	joined := strings.Join(got, "|")
+	if strings.Contains(joined, "SECRET_TOKEN") {
+		t.Fatalf("secret variable survived clean environment: %q", joined)
+	}
+	for _, expected := range []string{"PATH=/bin", "HOME=/home/test", "TMP=/tmp", "SystemRoot=C:\\Windows"} {
+		if !strings.Contains(joined, expected) {
+			t.Fatalf("expected %q in %q", expected, joined)
+		}
+	}
+}
+
+func TestRunRejectsMissingCommand(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := Begin(source, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Run(context.Background(), nil, false); err == nil {
+		t.Fatal("expected empty command to be rejected")
+	}
 }
