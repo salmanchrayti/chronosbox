@@ -149,7 +149,7 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
 			continue
 		}
-		if change.After != nil && change.Before == nil && change.After.Kind == snapshot.Directory {
+		if change.After != nil && change.After.Kind == snapshot.Directory && (change.Before == nil || change.Before.Kind != snapshot.Directory) {
 			if err := os.Mkdir(target, 0o700); err != nil { return rollback(source, undoLog, err) }
 			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
 			continue
