@@ -12,7 +12,7 @@
 - [x] Rollback by discarding an active workspace
 - [x] Command runner with explicit working directory and optional clean environment
 - [x] Unix process-group supervision with graceful then forced termination
-- [ ] Windows Job Object descendant supervision
+- [x] Windows Job Object supervision with kill-on-close (post-start assignment race documented)
 - [ ] Durable crash-recovery journal
 - [ ] End-to-end tests on Linux, macOS, and Windows
 
