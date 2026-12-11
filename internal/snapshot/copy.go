@@ -53,7 +53,7 @@ func CopyTree(src, dst string) error {
 		}
 	}()
 
-	var directories []struct { source, target string; modTime time.Time }
+	var directories []struct { source, target string; modTime time.Time; mode fs.FileMode }
 	err = filepath.WalkDir(srcAbs, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -90,7 +90,7 @@ func CopyTree(src, dst string) error {
 			return os.Symlink(link, target)
 		case info.IsDir():
 			if err := os.Mkdir(target, 0o700); err != nil { return err }
-			directories = append(directories, struct { source, target string; modTime time.Time }{path, target, info.ModTime()})
+			directories = append(directories, struct { source, target string; modTime time.Time }{path, target, info.ModTime(), info.Mode().Perm()})
 			return nil
 		case info.Mode().IsRegular():
 			cloned, err := tryCloneFile(path, target, info.Mode().Perm())
@@ -111,7 +111,7 @@ func CopyTree(src, dst string) error {
 	// Restore directory timestamps after children have been created.
 	for i := len(directories)-1; i >= 0; i-- {
 		item := directories[i]
-		if err := os.Chmod(item.target, func() fs.FileMode { info, _ := os.Lstat(item.source); if info == nil { return 0o700 }; return info.Mode().Perm() }()); err != nil { return fmt.Errorf("preserve directory mode %q: %w", item.source, err) }
+		if err := os.Chmod(item.target, item.mode); err != nil { return fmt.Errorf("preserve directory mode %q: %w", item.source, err) }
 		if err := os.Chtimes(item.target, item.modTime, item.modTime); err != nil { return fmt.Errorf("preserve directory timestamp %q: %w", item.source, err) }
 	}
 	if err := os.Chmod(dstAbs, rootInfo.Mode().Perm()); err != nil { return fmt.Errorf("preserve root mode: %w", err) }
