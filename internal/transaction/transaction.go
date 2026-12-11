@@ -3,6 +3,7 @@ package transaction
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -232,7 +233,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 }
 
 func rollbackWithJournal(source, workspace string, log []undo, cause error) error {
-	if err := rollback(source, log, cause); err != nil {
+	if err := rollback(source, log, cause); !errors.Is(err, cause) {
 		return err
 	}
 	if err := appendJournal(workspace, journalRecord{Type: "rolled_back"}); err != nil {
