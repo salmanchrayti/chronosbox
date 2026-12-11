@@ -38,7 +38,11 @@ func CopyTree(src, dst string) error {
 	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("source must be a real directory")
 	}
-	rules, err := loadIgnoreRules(srcAbs)\n\tif err != nil { return fmt.Errorf("load ignore rules: %w", err) }\n\tif err := os.Mkdir(dstAbs, rootInfo.Mode().Perm()); err != nil {
+	rules, err := loadIgnoreRules(srcAbs)
+	if err != nil {
+		return fmt.Errorf("load ignore rules: %w", err)
+	}
+	if err := os.Mkdir(dstAbs, rootInfo.Mode().Perm()); err != nil {
 		return fmt.Errorf("create destination: %w", err)
 	}
 	ok := false
@@ -65,11 +69,16 @@ func CopyTree(src, dst string) error {
 			}
 			return nil
 		}
-		target := filepath.Join(dstAbs, rel)
 		info, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}
+		relSlash := filepath.ToSlash(rel)
+		if relSlash != ignoreFileName && rules.ignored(relSlash, info.IsDir()) {
+			if info.IsDir() { return filepath.SkipDir }
+			return nil
+		}
+		target := filepath.Join(dstAbs, rel)
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
 			link, err := os.Readlink(path)
