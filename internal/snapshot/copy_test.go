@@ -37,3 +37,19 @@ func TestCopyTreeRejectsExistingDestination(t *testing.T) {
 	if err := os.Mkdir(dst, 0o755); err != nil { t.Fatal(err) }
 	if err := CopyTree(src, dst); err == nil { t.Fatal("expected destination conflict") }
 }
+
+
+func TestCopyTreeExcludesNestedControlDirectories(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	if err := os.MkdirAll(filepath.Join(src, "nested", ".git"), 0o755); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(src, "nested", ".git", "config"), []byte("private"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Join(src, "nested", ".chronosbox"), 0o755); err != nil { t.Fatal(err) }
+	if err := CopyTree(src, dst); err != nil { t.Fatal(err) }
+	for _, path := range []string{
+		filepath.Join(dst, "nested", ".git"),
+		filepath.Join(dst, "nested", ".chronosbox"),
+	} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) { t.Fatalf("control path was copied: %s (%v)", path, err) }
+	}
+}
