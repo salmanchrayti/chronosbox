@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 
 	"github.com/salmanchrayti/chronosbox/internal/snapshot"
 	"github.com/salmanchrayti/chronosbox/internal/transaction"
@@ -56,11 +57,12 @@ func runDiff(args []string) {
 	before := fs.String("before", "", "original directory")
 	after := fs.String("after", "", "staged directory")
 	asJSON := fs.Bool("json", false, "write machine-readable JSON")
+	unified := fs.Bool("unified", false, "show unified text patches for supported files")
 	_ = fs.Parse(args)
 	if *before == "" || *after == "" { fatal(2, "diff", fmt.Errorf("--before and --after are required")) }
 	changes, err := snapshot.Diff(*before, *after)
 	if err != nil { fatal(1, "diff", err) }
-	printChanges(changes, *asJSON)
+	printChanges(changes, *asJSON, *unified, *before, *after)
 }
 
 func runBegin(args []string) {
@@ -79,11 +81,12 @@ func runTransactionDiff(args []string) {
 	fs := flag.NewFlagSet("tx-diff", flag.ExitOnError)
 	workspace := fs.String("workspace", "", "transaction workspace")
 	asJSON := fs.Bool("json", false, "write machine-readable JSON")
+	unified := fs.Bool("unified", false, "show unified text patches for supported files")
 	_ = fs.Parse(args)
 	if *workspace == "" { fatal(2, "tx-diff", fmt.Errorf("--workspace is required")) }
 	tx, err := transaction.Open(*workspace); if err != nil { fatal(1, "tx-diff", err) }
 	changes, err := tx.Diff(); if err != nil { fatal(1, "tx-diff", err) }
-	printChanges(changes, *asJSON)
+	printChanges(changes, *asJSON, *unified, tx.Baseline, tx.Worktree)
 }
 
 func runCommit(args []string) {
@@ -116,7 +119,7 @@ func runRecover(args []string) {
 	fmt.Println("transaction recovery completed; inspect the source tree before continuing")
 }
 
-func printChanges(changes []snapshot.Change, asJSON bool) {
+func printChanges(changes []snapshot.Change, asJSON, unified bool, beforeRoot, afterRoot string) {
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout); enc.SetIndent("", "  ")
 		if err := enc.Encode(changes); err != nil { fatal(1, "encode diff", err) }
@@ -124,11 +127,25 @@ func printChanges(changes []snapshot.Change, asJSON bool) {
 	}
 	if len(changes) == 0 { fmt.Println("no filesystem changes"); return }
 	for _, change := range changes {
+		if unified && printUnifiedChange(change, beforeRoot, afterRoot) { continue }
 		fmt.Printf("%-8s %s", change.Status, change.Path)
 		if change.Before != nil && change.Before.SHA256 != "" { fmt.Printf("  %s", change.Before.SHA256) }
 		if change.After != nil && change.After.SHA256 != "" { fmt.Printf(" -> %s", change.After.SHA256) }
 		fmt.Println()
 	}
+}
+
+func printUnifiedChange(change snapshot.Change, beforeRoot, afterRoot string) bool {
+	if (change.Before != nil && change.Before.Kind != snapshot.RegularFile) ||
+		(change.After != nil && change.After.Kind != snapshot.RegularFile) { return false }
+	var before, after []byte
+	var err error
+	if change.Before != nil { before, err = os.ReadFile(filepath.Join(beforeRoot, filepath.FromSlash(change.Path))); if err != nil { fmt.Fprintf(os.Stderr, "warning: cannot read %s for text diff: %v\\n", change.Path, err); return false } }
+	if change.After != nil { after, err = os.ReadFile(filepath.Join(afterRoot, filepath.FromSlash(change.Path))); if err != nil { fmt.Fprintf(os.Stderr, "warning: cannot read %s for text diff: %v\\n", change.Path, err); return false } }
+	patch, ok, err := snapshot.UnifiedTextDiff(before, after, change.Path)
+	if err != nil || !ok || patch == "" { return false }
+	fmt.Print(patch)
+	return true
 }
 
 func fatal(code int, operation string, err error) {
