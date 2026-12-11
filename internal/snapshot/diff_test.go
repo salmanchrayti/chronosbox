@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func makeTree(t *testing.T) (string, string) {
@@ -166,4 +167,20 @@ func TestDiffLargeTreeReturnsStableSortedChanges(t *testing.T) {
 	if len(changes) != 1 || changes[0].Path != "nested/005/file-155.txt" || changes[0].Status != Modified {
 		t.Fatalf("unexpected large-tree diff: %#v", changes)
 	}
+}
+
+
+func TestDiffDetectsModificationTimeChange(t *testing.T) {
+	root := t.TempDir()
+	before, after := filepath.Join(root, "before"), filepath.Join(root, "after")
+	for _, dir := range []string{before, after} { if err := os.Mkdir(dir, 0o755); err != nil { t.Fatal(err) } }
+	stampA := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+	stampB := stampA.Add(2 * time.Hour)
+	for dir, stamp := range map[string]time.Time{before: stampA, after: stampB} {
+		path := filepath.Join(dir, "same.txt")
+		if err := os.WriteFile(path, []byte("same bytes"), 0o644); err != nil { t.Fatal(err) }
+		if err := os.Chtimes(path, stamp, stamp); err != nil { t.Fatal(err) }
+	}
+	changes, err := Diff(before, after); if err != nil { t.Fatal(err) }
+	if len(changes) != 1 || changes[0].Path != "same.txt" { t.Fatalf("expected timestamp-only modification, got %#v", changes) }
 }
