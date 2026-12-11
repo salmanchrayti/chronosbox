@@ -60,7 +60,7 @@ func loadIgnoreRules(root string) (ignoreRules, error) {
 		anchored := strings.HasPrefix(raw, "/")
 		raw = strings.TrimPrefix(raw, "/")
 		raw = strings.TrimSuffix(raw, "/")
-		if raw == "" || strings.Contains(raw, "\\") {
+		if raw == "" || strings.ContainsAny(raw, "\\[]") {
 			return nil, fmt.Errorf("%s:%d: invalid pattern %q", ignoreFileName, line, scanner.Text())
 		}
 		// Validate character classes and basic glob syntax before compiling.
