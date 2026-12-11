@@ -224,7 +224,7 @@ func syncBackup(path string) error {
 		// Regular backup files are flushed individually above.
 		return nil
 	}
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return err
 	}
