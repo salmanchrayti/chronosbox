@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, root, name, value string) {
@@ -158,5 +159,35 @@ func TestRunRejectsMissingCommand(t *testing.T) {
 	}
 	if err := tx.Run(context.Background(), nil, false); err == nil {
 		t.Fatal("expected empty command to be rejected")
+	}
+}
+
+
+func TestCommandRunnerSleepHelper(t *testing.T) {
+	if os.Getenv("CHRONOSBOX_TEST_SLEEP") == "1" {
+		time.Sleep(30 * time.Second)
+	}
+}
+
+func TestRunCancellationStopsChild(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	tx, err := Begin(source, workspace)
+	if err != nil { t.Fatal(err) }
+	executable, err := os.Executable()
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- tx.Run(ctx, []string{executable, "-test.run=^TestCommandRunnerSleepHelper$"}, false)
+	}()
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil { t.Fatal("expected cancellation error") }
+	case <-time.After(5 * time.Second):
+		t.Fatal("command did not stop after cancellation")
 	}
 }
