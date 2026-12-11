@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // CopyTree copies src into dst without hard links and without following symlinks.
@@ -59,7 +60,7 @@ func CopyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if rel == ".git" || rel == ".chronosbox" {
+		if isControlPath(rel) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
