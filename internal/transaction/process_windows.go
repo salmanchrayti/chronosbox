@@ -4,21 +4,126 @@ package transaction
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
+	"syscall"
+	"unsafe"
 )
 
-// Windows currently guarantees cancellation of the direct child only.
-// Job-object based descendant containment is a separate implementation task.
+const (
+	jobObjectExtendedLimitInformation = 9
+	jobObjectLimitKillOnJobClose       = 0x00002000
+)
+
+type ioCounters struct {
+	ReadOperationCount  uint64
+	WriteOperationCount uint64
+	OtherOperationCount uint64
+	ReadTransferCount   uint64
+	WriteTransferCount  uint64
+	OtherTransferCount  uint64
+}
+
+type basicLimitInformation struct {
+	PerProcessUserTimeLimit int64
+	PerJobUserTimeLimit     int64
+	LimitFlags              uint32
+	MinimumWorkingSetSize   uintptr
+	MaximumWorkingSetSize   uintptr
+	ActiveProcessLimit      uint32
+	Affinity                uintptr
+	PriorityClass           uint32
+	SchedulingClass         uint32
+}
+
+type extendedLimitInformation struct {
+	BasicLimitInformation basicLimitInformation
+	IoInfo                ioCounters
+	ProcessMemoryLimit    uintptr
+	JobMemoryLimit        uintptr
+	PeakProcessMemoryUsed uintptr
+	PeakJobMemoryUsed     uintptr
+}
+
+var (
+	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
+	procCreateJobObjectW     = kernel32.NewProc("CreateJobObjectW")
+	procSetInformationJob   = kernel32.NewProc("SetInformationJobObject")
+	procAssignProcessToJob  = kernel32.NewProc("AssignProcessToJobObject")
+	procTerminateJobObject  = kernel32.NewProc("TerminateJobObject")
+	procCloseHandle         = kernel32.NewProc("CloseHandle")
+)
+
+// runSupervised assigns the child to a Windows Job Object configured to
+// terminate all job members when its handle closes. Assignment occurs just
+// after CreateProcess returns, so a child that spawns descendants before
+// assignment may create descendants outside the job. This is process
+// supervision, not a security boundary.
 func runSupervised(ctx context.Context, cmd *exec.Cmd) error {
-	if err := cmd.Start(); err != nil { return err }
+	job, err := createKillOnCloseJob()
+	if err != nil {
+		return fmt.Errorf("create Windows job object: %w", err)
+	}
+	defer closeWindowsHandle(job)
+
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if err := assignToJob(job, syscall.Handle(cmd.Process.Handle)); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("assign command to Windows job object: %w", err)
+	}
+
 	wait := make(chan error, 1)
 	go func() { wait <- cmd.Wait() }()
 	select {
 	case err := <-wait:
+		// Closing the kill-on-close job also terminates any descendants that
+		// remain after the direct command exits.
 		return err
 	case <-ctx.Done():
-		_ = cmd.Process.Kill()
+		terminateJob(job)
 		<-wait
 		return ctx.Err()
+	}
+}
+
+func createKillOnCloseJob() (syscall.Handle, error) {
+	r1, _, callErr := procCreateJobObjectW.Call(0, 0)
+	if r1 == 0 {
+		return 0, callErr
+	}
+	job := syscall.Handle(r1)
+	info := extendedLimitInformation{}
+	info.BasicLimitInformation.LimitFlags = jobObjectLimitKillOnJobClose
+	r1, _, callErr = procSetInformationJob.Call(
+		uintptr(job),
+		jobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)),
+		unsafe.Sizeof(info),
+	)
+	if r1 == 0 {
+		closeWindowsHandle(job)
+		return 0, callErr
+	}
+	return job, nil
+}
+
+func assignToJob(job, process syscall.Handle) error {
+	r1, _, callErr := procAssignProcessToJob.Call(uintptr(job), uintptr(process))
+	if r1 == 0 {
+		return callErr
+	}
+	return nil
+}
+
+func terminateJob(job syscall.Handle) {
+	_, _, _ = procTerminateJobObject.Call(uintptr(job), 1)
+}
+
+func closeWindowsHandle(handle syscall.Handle) {
+	if handle != 0 {
+		_, _, _ = procCloseHandle.Call(uintptr(handle))
 	}
 }
