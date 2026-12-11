@@ -3,6 +3,7 @@ package transaction
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -213,16 +214,24 @@ func copyObject(src, dst string, info os.FileInfo) error {
 	case info.Mode()&os.ModeSymlink != 0:
 		link, err := os.Readlink(src); if err != nil { return err }; return os.Symlink(link, dst)
 	case info.IsDir():
-		if err := os.Mkdir(dst, info.Mode().Perm()); err != nil { return err }
+		if err := os.Mkdir(dst, 0o700); err != nil { return err }
 		entries, err := os.ReadDir(src); if err != nil { return err }
 		for _, entry := range entries {
 			from, to := filepath.Join(src, entry.Name()), filepath.Join(dst, entry.Name())
 			childInfo, err := os.Lstat(from); if err != nil { return err }
 			if err := copyObject(from, to, childInfo); err != nil { return err }
 		}
-		return nil
+		return os.Chmod(dst, info.Mode().Perm())
 	case info.Mode().IsRegular():
-		data, err := os.ReadFile(src); if err != nil { return err }; return os.WriteFile(dst, data, info.Mode().Perm())
+		in, err := os.Open(src); if err != nil { return err }
+		defer in.Close()
+		out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+		if err != nil { return err }
+		_, copyErr := io.Copy(out, in)
+		closeErr := out.Close()
+		if copyErr != nil { _ = os.Remove(dst); return copyErr }
+		if closeErr != nil { _ = os.Remove(dst); return closeErr }
+		return nil
 	default:
 		return fmt.Errorf("unsupported file type at %s: %s", src, info.Mode())
 	}
