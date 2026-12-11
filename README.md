@@ -10,7 +10,7 @@
 
 ChronosBox is a Go-first CLI for creating a separate working copy, reviewing filesystem changes, and applying or discarding those changes.
 
-> **Early development:** this is not a security sandbox. It does not yet provide OS-level filesystem isolation, network isolation, process containment, or protection from hostile commands. Use only trusted code.
+> **Early development:** this is not a security sandbox. It does not yet provide OS-enforced filesystem or network isolation, or protection from hostile commands. Process supervision is best-effort and has documented platform limits. Use only trusted code.
 
 ## 🧭 Design invariants
 
