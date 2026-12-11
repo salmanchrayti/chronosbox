@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-)
 
 const (
 	journalFile = "recovery.jsonl"
@@ -34,43 +33,53 @@ func appendJournal(root string, record journalRecord) error {
 		return err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil { return err }
+	originalSize := info.Size()
 	data = append(data, '\n')
 	for len(data) > 0 {
 		n, writeErr := file.Write(data)
 		if writeErr != nil {
+			_ = file.Truncate(originalSize)
+			_ = file.Sync()
 			return writeErr
 		}
 		if n == 0 {
+			_ = file.Truncate(originalSize)
+			_ = file.Sync()
 			return fmt.Errorf("short write to recovery journal")
 		}
 		data = data[n:]
 	}
-	return file.Sync()
+	if err := file.Sync(); err != nil {
+		_ = file.Truncate(originalSize)
+		_ = file.Sync()
+		return err
+	}
+	return nil
 }
 
 func readJournal(root string) ([]journalRecord, error) {
-	file, err := os.Open(filepath.Join(root, journalFile))
+	data, err := os.ReadFile(filepath.Join(root, journalFile))
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-
+	// Only newline-terminated records are committed to the log. Ignore a
+	// truncated final fragment left by a process or machine interruption.
+	lines := strings.Split(string(data), "\n")
+	if len(lines) > 0 && lines[len(lines)-1] != "" {
+		lines = lines[:len(lines)-1]
+	}
 	var records []journalRecord
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 4096), 4*1024*1024)
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(strings.TrimSpace(string(line))) == 0 {
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		var record journalRecord
-		if err := json.Unmarshal(line, &record); err != nil {
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
 			return nil, fmt.Errorf("decode recovery journal: %w", err)
 		}
 		records = append(records, record)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
 	}
 	return records, nil
 }
