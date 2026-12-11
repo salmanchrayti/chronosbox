@@ -5,10 +5,13 @@
 - [x] Go module and repository structure
 - [x] Independent staging copy (no hard links)
 - [x] Preserve symlinks; reject unsupported special files
-- [ ] Command runner with explicit working directory
 - [x] Deterministic file-level diff and SHA-256 hashes
-- [ ] Transaction metadata and rollback
-- [ ] Safe, recoverable commit algorithm
+- [x] Transaction workspace with baseline and working tree
+- [x] Source-conflict check before commit
+- [x] Commit undo on ordinary returned errors (not crash-atomic)
+- [x] Rollback by discarding an active workspace
+- [ ] Command runner with explicit working directory
+- [ ] Durable crash-recovery journal
 - [ ] End-to-end tests on Linux, macOS, and Windows
 
 ## v0.2.0 — better review and performance
@@ -16,6 +19,7 @@
 - [ ] Unified text diffs
 - [ ] Native copy-on-write acceleration where available
 - [ ] Ignore rules and large-tree performance work
+- [ ] More complete metadata preservation
 
 ## v0.3.0 — operating-system enforcement
 
