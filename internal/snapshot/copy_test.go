@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCopyTreeMakesIndependentCopy(t *testing.T) {
@@ -89,5 +90,25 @@ func TestTryCloneFileFallsBackWithoutLeavingPartialDestination(t *testing.T) {
 	}
 	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
 		t.Fatalf("unsupported clone left destination behind: %v", err)
+	}
+}
+
+
+func TestCopyTreePreservesModificationTimes(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	dir := filepath.Join(src, "nested")
+	if err := os.MkdirAll(dir, 0o755); err != nil { t.Fatal(err) }
+	file := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(file, []byte("metadata"), 0o640); err != nil { t.Fatal(err) }
+	stamp := time.Date(2020, 2, 3, 4, 5, 6, 0, time.UTC)
+	if err := os.Chtimes(file, stamp, stamp); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(dir, stamp, stamp); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(src, stamp, stamp); err != nil { t.Fatal(err) }
+	if err := CopyTree(src, dst); err != nil { t.Fatal(err) }
+	for _, pair := range [][2]string{{file, filepath.Join(dst, "nested", "file.txt")}, {dir, filepath.Join(dst, "nested")}, {src, dst}} {
+		want, err := os.Stat(pair[0]); if err != nil { t.Fatal(err) }
+		got, err := os.Stat(pair[1]); if err != nil { t.Fatal(err) }
+		if !got.ModTime().Equal(want.ModTime()) { t.Errorf("%s modtime = %s, want %s", pair[1], got.ModTime(), want.ModTime()) }
 	}
 }
