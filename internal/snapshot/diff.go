@@ -13,6 +13,14 @@ import (
 	"sort"
 )
 
+type EntryKind string
+
+const (
+	RegularFile EntryKind = "file"
+	Directory   EntryKind = "directory"
+	Symlink     EntryKind = "symlink"
+)
+
 type ChangeKind string
 
 const (
