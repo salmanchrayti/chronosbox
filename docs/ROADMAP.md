@@ -19,7 +19,7 @@
 ## v0.2.0 — better review and performance
 
 - [x] Unified text diffs (bounded UTF-8 text; binary/large-file fallback)
-- [ ] Native copy-on-write acceleration where available
+- [x] Linux copy-on-write reflink acceleration when supported (portable byte-copy fallback)
 - [ ] Ignore rules and large-tree performance work
 - [ ] More complete metadata preservation
 
