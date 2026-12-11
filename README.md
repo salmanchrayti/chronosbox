@@ -26,7 +26,7 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 |---|---|
 | Independent staging copy (no hard links) | Implemented |
 | Symlink preservation / special-file rejection | Implemented |
-| Deterministic file-level diff with SHA-256 | Implemented |
+| Deterministic file-level diff with SHA-256 | Implemented |\n| Unified text patches | Implemented for bounded UTF-8 text files; binary/large files fall back to metadata and hashes |
 | Transaction workspace with baseline and worktree | Implemented |
 | Source-conflict check before commit | Implemented |
 | Durable commit recovery journal | Implemented; manual recovery, not crash-atomic |
@@ -52,7 +52,7 @@ Review staged changes:
 
 ```sh
 chronos tx-diff --workspace ../my-project.chronos-tx
-chronos tx-diff --workspace ../my-project.chronos-tx --json
+chronos tx-diff --workspace ../my-project.chronos-tx --json\nchronos tx-diff --workspace ../my-project.chronos-tx --unified
 ```
 
 Run a command directly inside the transaction worktree:
@@ -102,10 +102,10 @@ Compare two trees:
 
 ```sh
 chronos diff --before . --after ../chronosbox-stage
-chronos diff --before . --after ../chronosbox-stage --json
+chronos diff --before . --after ../chronosbox-stage --json\nchronos diff --before . --after ../chronosbox-stage --unified
 ```
 
-Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded.
+Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
 
 ## 🧪 Development
 
