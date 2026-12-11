@@ -25,7 +25,7 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Capability | Status |
 |---|---|
 | Independent staging copy (no hard links) | Implemented |
-| Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |
+| Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |\n| Ignore rules | Root-level `.chronosignore` patterns shared by copy and diff |\n| Large-tree diff performance | Bounded parallel SHA-256 hashing (up to 8 workers) |
 | Symlink preservation / special-file rejection | Implemented |
 | Deterministic file-level diff with SHA-256 | Implemented |
 | Unified text patches | Implemented for bounded UTF-8 text files; binary/large files fall back to metadata and hashes |
@@ -112,6 +112,23 @@ chronos diff --before . --after ../chronosbox-stage --unified
 On Linux, regular files are cloned with the filesystem `FICLONE` reflink ioctl when the source filesystem supports it; this is copy-on-write, not a hard link. Unsupported filesystems fall back to a normal independent byte copy. Other operating systems currently use the portable byte-copy path. A clone failure never leaves a partial destination that is treated as a completed copy.
 
 Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
+
+
+## 🧹 Ignore rules and large trees
+
+A root-level `.chronosignore` file can keep generated or irrelevant paths out of snapshots and diffs:
+
+```gitignore
+# Build outputs and temporary files
+/build/
+*.tmp
+!important.tmp
+.cache/
+```
+
+Rules are applied in order; the last matching rule wins. Supported syntax is blank lines, `#` comments, `!` negation, `*`, `?`, and `**`. A leading slash anchors a pattern to the tree root, a pattern containing a slash is root-relative, a pattern without a slash matches a basename at any depth, and a trailing slash matches directories. The root `.chronosignore` file itself is retained and included in diffs. The before-tree's rules are used consistently on both sides of a comparison. Negation cannot re-include a child beneath an excluded directory because ignored directories are pruned; nested ignore files and character classes are not supported. The built-in `.git` and `.chronosbox` exclusions cannot be overridden.
+
+For large trees, regular-file hashes are computed with a bounded worker pool (up to eight workers), rather than opening a goroutine for every file. Paths and final changes remain deterministically sorted.
 
 ## 🧪 Development
 
