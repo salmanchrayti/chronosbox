@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 )
 
 type ChangeKind string
@@ -20,14 +19,6 @@ const (
 	Added    ChangeKind = "added"
 	Modified ChangeKind = "modified"
 	Deleted  ChangeKind = "deleted"
-)
-
-type EntryKind string
-
-const (
-	RegularFile EntryKind = "file"
-	Directory   EntryKind = "directory"
-	Symlink     EntryKind = "symlink"
 )
 
 // Entry is a stable, path-relative description of one filesystem object.
@@ -145,5 +136,5 @@ func hashFile(path string) (string, error) {
 
 func entriesEqual(a, b Entry) bool {
 	return a.Kind == b.Kind && a.Mode == b.Mode &&
-		a.SHA256 == b.SHA256 && strings.Compare(a.LinkTarget, b.LinkTarget) == 0
+		a.SHA256 == b.SHA256 && a.LinkTarget == b.LinkTarget
 }
