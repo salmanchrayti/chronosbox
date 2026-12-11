@@ -83,7 +83,11 @@ func runSupervised(ctx context.Context, cmd *exec.Cmd) error {
 		// remain after the direct command exits.
 		return err
 	case <-ctx.Done():
-		terminateJob(job)
+		if err := terminateJob(job); err != nil {
+			_ = cmd.Process.Kill()
+			<-wait
+			return fmt.Errorf("%w (terminating Windows job also failed: %v)", ctx.Err(), err)
+		}
 		<-wait
 		return ctx.Err()
 	}
@@ -118,8 +122,12 @@ func assignToJob(job, process syscall.Handle) error {
 	return nil
 }
 
-func terminateJob(job syscall.Handle) {
-	_, _, _ = procTerminateJobObject.Call(uintptr(job), 1)
+func terminateJob(job syscall.Handle) error {
+	r1, _, callErr := procTerminateJobObject.Call(uintptr(job), 1)
+	if r1 == 0 {
+		return callErr
+	}
+	return nil
 }
 
 func closeWindowsHandle(handle syscall.Handle) {
