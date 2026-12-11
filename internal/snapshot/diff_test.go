@@ -139,12 +139,12 @@ func TestDiffIgnoresNestedControlDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.RemoveAll(filepath.Join(after, "nested", ".git")); err != nil {
+		t.Fatal(err)
+	}
 	stamp := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
 	for _, root := range []string{before, after} {
 		if err := os.Chtimes(filepath.Join(root, "nested"), stamp, stamp); err != nil { t.Fatal(err) }
-	}
-	if err := os.RemoveAll(filepath.Join(after, "nested", ".git")); err != nil {
-		t.Fatal(err)
 	}
 	got, err := Diff(before, after)
 	if err != nil {
