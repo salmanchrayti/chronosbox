@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 type EntryKind string
@@ -103,7 +104,7 @@ func scanTree(root string) (map[string]Entry, error) {
 		if path == abs { return nil }
 		rel, err := filepath.Rel(abs, path)
 		if err != nil { return err }
-		if rel == ".git" || rel == ".chronosbox" {
+		if isControlPath(rel) {
 			if d.IsDir() { return filepath.SkipDir }
 			return nil
 		}
