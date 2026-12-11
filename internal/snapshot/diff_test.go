@@ -3,6 +3,7 @@ package snapshot
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -10,25 +11,43 @@ func makeTree(t *testing.T) (string, string) {
 	t.Helper()
 	root := t.TempDir()
 	before, after := filepath.Join(root, "before"), filepath.Join(root, "after")
-	if err := os.Mkdir(before, 0o755); err != nil { t.Fatal(err) }
-	if err := os.Mkdir(after, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(before, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(after, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return before, after
 }
 
 func TestDiffClassifiesAddedModifiedDeleted(t *testing.T) {
 	before, after := makeTree(t)
-	if err := os.WriteFile(filepath.Join(before, "edit.txt"), []byte("old"), 0o644); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(before, "remove.txt"), []byte("gone"), 0o644); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(after, "edit.txt"), []byte("new"), 0o644); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(after, "add.txt"), []byte("new file"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(before, "edit.txt"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(before, "remove.txt"), []byte("gone"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(after, "edit.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(after, "add.txt"), []byte("new file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := Diff(before, after)
-	if err != nil { t.Fatal(err) }
-	if len(got) != 3 { t.Fatalf("got %d changes, want 3: %#v", len(got), got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d changes, want 3: %#v", len(got), got)
+	}
 	want := map[string]ChangeKind{"add.txt": Added, "edit.txt": Modified, "remove.txt": Deleted}
 	for _, change := range got {
-		if want[change.Path] != change.Status { t.Errorf("%s: got %s", change.Path, change.Status) }
-		if change.Status == Modified && (change.Before.SHA256 == change.After.SHA256) {
+		if want[change.Path] != change.Status {
+			t.Errorf("%s: got %s", change.Path, change.Status)
+		}
+		if change.Status == Modified && change.Before.SHA256 == change.After.SHA256 {
 			t.Errorf("modified file has identical hashes")
 		}
 	}
@@ -37,50 +56,95 @@ func TestDiffClassifiesAddedModifiedDeleted(t *testing.T) {
 func TestDiffDetectsModeAndSymlinkChanges(t *testing.T) {
 	before, after := makeTree(t)
 	for _, dir := range []string{before, after} {
-		if err := os.WriteFile(filepath.Join(dir, "mode.txt"), []byte("same"), 0o644); err != nil { t.Fatal(err) }
-		if err := os.Symlink("target-a", filepath.Join(dir, "link")); err != nil { t.Skipf("symlink unavailable: %v", err) }
+		if err := os.WriteFile(filepath.Join(dir, "mode.txt"), []byte("same"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("target-a", filepath.Join(dir, "link")); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
 	}
-	if err := os.Chmod(filepath.Join(after, "mode.txt"), 0o600); err != nil { t.Fatal(err) }
-	if err := os.Remove(filepath.Join(after, "link")); err != nil { t.Fatal(err) }
-	if err := os.Symlink("target-b", filepath.Join(after, "link")); err != nil { t.Fatal(err) }
+	if err := os.Chmod(filepath.Join(after, "mode.txt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(after, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("target-b", filepath.Join(after, "link")); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := Diff(before, after)
-	if err != nil { t.Fatal(err) }
-	if len(got) != 2 { t.Fatalf("got %d changes, want 2: %#v", len(got), got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCount := 2
+	if runtime.GOOS == "windows" {
+		// Windows does not expose POSIX permission bits; chmod only toggles
+		// the read-only attribute, so 0644 and 0600 may be indistinguishable.
+		wantCount = 1
+	}
+	if len(got) != wantCount {
+		t.Fatalf("got %d changes, want %d: %#v", len(got), wantCount, got)
+	}
 	for _, change := range got {
-		if change.Status != Modified { t.Errorf("%s: got %s, want modified", change.Path, change.Status) }
+		if change.Status != Modified {
+			t.Errorf("%s: got %s, want modified", change.Path, change.Status)
+		}
 	}
 }
 
 func TestDiffIgnoresControlDirectories(t *testing.T) {
 	before, after := makeTree(t)
 	for _, dir := range []string{before, after} {
-		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil { t.Fatal(err) }
+		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(after, ".git", "internal"), []byte("metadata"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(after, ".git", "internal"), []byte("metadata"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	got, err := Diff(before, after)
-	if err != nil { t.Fatal(err) }
-	if len(got) != 0 { t.Fatalf("control directory appeared in diff: %#v", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("control directory appeared in diff: %#v", got)
+	}
 }
 
 func TestDiffRejectsSymlinkRoot(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
-	if err := os.Mkdir(real, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(root, "link")
-	if err := os.Symlink(real, link); err != nil { t.Skipf("symlink unavailable: %v", err) }
-	if _, err := Diff(real, link); err == nil { t.Fatal("expected symlink root to be rejected") }
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := Diff(real, link); err == nil {
+		t.Fatal("expected symlink root to be rejected")
+	}
 }
-
 
 func TestDiffIgnoresNestedControlDirectories(t *testing.T) {
 	before, after := makeTree(t)
 	for _, root := range []string{before, after} {
-		if err := os.MkdirAll(filepath.Join(root, "nested", ".git"), 0o755); err != nil { t.Fatal(err) }
-		if err := os.WriteFile(filepath.Join(root, "nested", ".git", "config"), []byte("same"), 0o600); err != nil { t.Fatal(err) }
+		if err := os.MkdirAll(filepath.Join(root, "nested", ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "nested", ".git", "config"), []byte("same"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.RemoveAll(filepath.Join(after, "nested", ".git")); err != nil { t.Fatal(err) }
+	if err := os.RemoveAll(filepath.Join(after, "nested", ".git")); err != nil {
+		t.Fatal(err)
+	}
 	got, err := Diff(before, after)
-	if err != nil { t.Fatal(err) }
-	if len(got) != 0 { t.Fatalf("nested control directory appeared in diff: %#v", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("nested control directory appeared in diff: %#v", got)
+	}
 }
