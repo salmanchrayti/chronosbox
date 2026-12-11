@@ -8,7 +8,7 @@ A copied working tree can reduce accidental damage to files in the source tree, 
 
 Environment-variable filtering alone is not a security boundary. A robust implementation needs OS-enforced filesystem, process, network, and credential restrictions.
 
-## Reporting
+## Copy-on-write snapshot behavior\n\nOn Linux, ChronosBox may use the filesystem reflink (`FICLONE`) operation to create a copy-on-write clone of a regular file. Reflinks are not hard links: later writes are expected to diverge through the filesystem copy-on-write mechanism. If the filesystem does not support reflinks, ChronosBox removes the incomplete clone destination and falls back to a normal byte copy. Other platforms currently use the byte-copy implementation. This is a performance optimization, not a security boundary; it does not provide isolation from processes with access to the source or destination paths.\n\n## Reporting
 
 Please do not publish exploitable vulnerabilities or sensitive data in public issues. Contact the maintainer through the GitHub profile: https://github.com/salmanchrayti
 
