@@ -53,3 +53,41 @@ func TestCopyTreeExcludesNestedControlDirectories(t *testing.T) {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) { t.Fatalf("control path was copied: %s (%v)", path, err) }
 	}
 }
+
+func TestTryCloneFileFallsBackWithoutLeavingPartialDestination(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "source")
+	dst := filepath.Join(root, "clone")
+	content := []byte("copy-on-write candidate")
+	if err := os.WriteFile(src, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cloned, err := tryCloneFile(src, dst, 0o600)
+	if err != nil {
+		t.Fatalf("tryCloneFile() error = %v", err)
+	}
+	if cloned {
+		got, err := os.ReadFile(dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(content) {
+			t.Fatalf("cloned content = %q, want %q", got, content)
+		}
+		if err := os.WriteFile(dst, []byte("changed"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err = os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(content) {
+			t.Fatalf("writing clone changed source: %q", got)
+		}
+		return
+	}
+	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+		t.Fatalf("unsupported clone left destination behind: %v", err)
+	}
+}
