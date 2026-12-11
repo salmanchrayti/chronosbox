@@ -43,7 +43,7 @@ func CopyTree(src, dst string) error {
 	if err != nil {
 		return fmt.Errorf("load ignore rules: %w", err)
 	}
-	if err := os.Mkdir(dstAbs, rootInfo.Mode().Perm()); err != nil {
+	if err := os.Mkdir(dstAbs, 0o700); err != nil {
 		return fmt.Errorf("create destination: %w", err)
 	}
 	ok := false
@@ -89,13 +89,16 @@ func CopyTree(src, dst string) error {
 			}
 			return os.Symlink(link, target)
 		case info.IsDir():
-			if err := os.Mkdir(target, info.Mode().Perm()); err != nil { return err }
+			if err := os.Mkdir(target, 0o700); err != nil { return err }
 			directories = append(directories, struct { source, target string; modTime time.Time }{path, target, info.ModTime()})
 			return nil
 		case info.Mode().IsRegular():
 			cloned, err := tryCloneFile(path, target, info.Mode().Perm())
 			if err != nil { return err }
-			if cloned { return os.Chtimes(target, info.ModTime(), info.ModTime()) }
+			if cloned {
+				if err := os.Chmod(target, info.Mode().Perm()); err != nil { return err }
+				return os.Chtimes(target, info.ModTime(), info.ModTime())
+			}
 			if err := copyFile(path, target, info.Mode().Perm()); err != nil { return err }
 			return os.Chtimes(target, info.ModTime(), info.ModTime())
 		default:
@@ -108,8 +111,10 @@ func CopyTree(src, dst string) error {
 	// Restore directory timestamps after children have been created.
 	for i := len(directories)-1; i >= 0; i-- {
 		item := directories[i]
+		if err := os.Chmod(item.target, func() fs.FileMode { info, _ := os.Lstat(item.source); if info == nil { return 0o700 }; return info.Mode().Perm() }()); err != nil { return fmt.Errorf("preserve directory mode %q: %w", item.source, err) }
 		if err := os.Chtimes(item.target, item.modTime, item.modTime); err != nil { return fmt.Errorf("preserve directory timestamp %q: %w", item.source, err) }
 	}
+	if err := os.Chmod(dstAbs, rootInfo.Mode().Perm()); err != nil { return fmt.Errorf("preserve root mode: %w", err) }
 	if err := os.Chtimes(dstAbs, rootInfo.ModTime(), rootInfo.ModTime()); err != nil { return fmt.Errorf("preserve root timestamp: %w", err) }
 	ok = true
 	return nil
@@ -136,5 +141,6 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 		_ = os.Remove(dst)
 		return closeErr
 	}
+	if err := os.Chmod(dst, mode); err != nil { _ = os.Remove(dst); return err }
 	return nil
 }
