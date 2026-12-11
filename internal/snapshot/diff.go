@@ -37,6 +37,7 @@ type Entry struct {
 	Path       string     `json:"path"`
 	Kind       EntryKind  `json:"kind"`
 	Mode       fs.FileMode `json:"mode"`
+	ModTime    int64       `json:"mod_time_unix_nano,omitempty"`
 	SHA256     string     `json:"sha256,omitempty"`
 	LinkTarget string     `json:"link_target,omitempty"`
 }
@@ -129,7 +130,7 @@ func scanTree(root string, rules ignoreRules) (map[string]Entry, error) {
 			if info.IsDir() { return filepath.SkipDir }
 			return nil
 		}
-		entry := Entry{Path: rel, Mode: info.Mode().Perm()}
+		entry := Entry{Path: rel, Mode: info.Mode().Perm(), ModTime: info.ModTime().UnixNano()}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
 			entry.Kind = Symlink
@@ -205,5 +206,5 @@ func hashFile(path string) (string, error) {
 
 func entriesEqual(a, b Entry) bool {
 	return a.Kind == b.Kind && a.Mode == b.Mode &&
-		a.SHA256 == b.SHA256 && a.LinkTarget == b.LinkTarget
+		a.SHA256 == b.SHA256 && a.LinkTarget == b.LinkTarget && a.ModTime == b.ModTime
 }
