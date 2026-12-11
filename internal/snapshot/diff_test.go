@@ -1,6 +1,7 @@
 package snapshot
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -146,5 +147,23 @@ func TestDiffIgnoresNestedControlDirectories(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Fatalf("nested control directory appeared in diff: %#v", got)
+	}
+}
+
+func TestDiffLargeTreeReturnsStableSortedChanges(t *testing.T) {
+	before, after := makeTree(t)
+	for i := 0; i < 300; i++ {
+		name := fmt.Sprintf("nested/%03d/file-%03d.txt", i/30, i)
+		for _, root := range []string{before, after} {
+			path := filepath.Join(root, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { t.Fatal(err) }
+			if err := os.WriteFile(path, []byte(fmt.Sprintf("content-%03d", i)), 0o600); err != nil { t.Fatal(err) }
+		}
+	}
+	if err := os.WriteFile(filepath.Join(after, "nested", "005", "file-155.txt"), []byte("changed"), 0o600); err != nil { t.Fatal(err) }
+	changes, err := Diff(before, after)
+	if err != nil { t.Fatal(err) }
+	if len(changes) != 1 || changes[0].Path != "nested/005/file-155.txt" || changes[0].Status != Modified {
+		t.Fatalf("unexpected large-tree diff: %#v", changes)
 	}
 }
