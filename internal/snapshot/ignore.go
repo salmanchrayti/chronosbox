@@ -57,6 +57,7 @@ func loadIgnoreRules(root string) (ignoreRules, error) {
 			return nil, fmt.Errorf("%s:%d: empty negation pattern", ignoreFileName, line)
 		}
 		dirOnly := strings.HasSuffix(raw, "/")
+		anchored := strings.HasPrefix(raw, "/")
 		raw = strings.TrimPrefix(raw, "/")
 		raw = strings.TrimSuffix(raw, "/")
 		if raw == "" || strings.Contains(raw, "\\") {
@@ -66,7 +67,7 @@ func loadIgnoreRules(root string) (ignoreRules, error) {
 		if _, err := path.Match(raw, "probe"); err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", ignoreFileName, line, err)
 		}
-		expression := globRegexp(raw, !strings.Contains(raw, "/"))
+		expression := globRegexp(raw, !anchored && !strings.Contains(raw, "/"))
 		if dirOnly {
 			expression = strings.TrimSuffix(expression, "$") + "(/.*)?$"
 		}
