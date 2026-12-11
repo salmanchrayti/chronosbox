@@ -25,7 +25,8 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Source-conflict check before commit | Implemented |
 | Commit rollback for ordinary returned errors | Implemented; not crash-atomic |
 | Discard staged workspace | Implemented |
-| Command runner, OS isolation, network policy | Not implemented |
+| Worktree command runner with optional clean environment | Implemented; not sandboxed |
+| OS isolation, network policy, process-tree containment | Not implemented |
 
 ## Transaction workflow
 
@@ -46,6 +47,15 @@ Review staged changes:
 chronos tx-diff --workspace ../my-project.chronos-tx
 chronos tx-diff --workspace ../my-project.chronos-tx --json
 ```
+
+Run a command directly inside the transaction worktree:
+
+```sh
+chronos run --workspace ../my-project.chronos-tx -- npm install
+chronos run --workspace ../my-project.chronos-tx --clean-env -- ./build.sh
+```
+
+Everything after `--` is passed to the executable as command arguments; ChronosBox does not invoke a shell implicitly. The command's current working directory is the transaction's `worktree/`. By default it inherits the current environment. `--clean-env` retains only `PATH`, home-directory variables, temporary-directory variables, and essential Windows system variables. Standard input, output, and error are connected to the terminal.
 
 Apply staged changes:
 
@@ -91,7 +101,7 @@ go vet ./...
 
 ## Security
 
-Read [SECURITY.md](SECURITY.md) before use. The current implementation does not prevent a process from accessing files outside the worktree, using the network, spawning background processes, or changing user/system state. Do not run hostile code with the expectation that ChronosBox contains it.
+Read [SECURITY.md](SECURITY.md) before use. The command runner does not prevent a process from accessing files outside the worktree, using the network, spawning background processes, or changing user/system state. `--clean-env` reduces inherited environment variables; it is not an isolation boundary. Interrupt handling requests cancellation of the direct child process, not guaranteed termination of its entire process tree. Do not run hostile code with the expectation that ChronosBox contains it.
 
 ## Author
 
