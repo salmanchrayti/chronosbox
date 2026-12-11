@@ -2,58 +2,83 @@
 
 **Git-like transactions for commands that change your filesystem.**
 
-ChronosBox is a Go-first CLI intended to run commands in a separate working copy, compare the result with the original tree, and let users review changes before applying them.
+ChronosBox is a Go-first CLI for creating a separate working copy, reviewing filesystem changes, and applying or discarding those changes.
 
-> **Early development:** this repository is an initial foundation, not a security boundary. The current prototype provides a filesystem staging primitive only. It does not yet provide OS-level sandboxing, network isolation, process containment, or an atomic commit into the original tree. Do not run hostile code with the expectation that this prototype contains it.
+> **Early development:** this is not a security sandbox. It does not yet provide OS-level filesystem isolation, network isolation, process containment, or protection from hostile commands. Use only trusted code.
 
 ## Design invariants
 
-1. **No hard-link snapshots.** A write to a staged file must never mutate the source through a shared inode.
-2. **Do not follow symlinks while walking.** Preserve symlinks as links and reject special files the implementation cannot safely reproduce.
-3. **Fail closed on unsupported filesystem objects.** Never silently skip sockets, devices, or FIFOs.
+1. **No hard-link snapshots.** Writes to a staged file cannot mutate the source through a shared inode.
+2. **Do not follow symlinks while walking.** Preserve symlinks as links and reject unsupported special files.
+3. **Fail closed on unsupported filesystem objects.** Do not silently skip sockets, devices, or FIFOs.
 4. **Make side effects explicit.** A filesystem copy is not a network, process, or OS sandbox.
-5. **Review before apply.** A future commit operation must validate paths and apply changes with recoverable semantics.
+5. **Review before apply.** Commit checks that the source still matches the transaction baseline before applying staged changes.
 
-## Current status
+## Current capabilities
 
 | Capability | Status |
 |---|---|
-| Go module and repository layout | Present |
-| Independent staging copy (no hard links) | Initial implementation |
-| Symlink preservation / special-file rejection | Initial implementation |
-| Deterministic file-level diff with SHA-256 | Initial implementation |
-| Interactive commit and rollback | Planned |
-| OS-level isolation / network namespace | Not implemented |
-| Native CoW snapshots | Not implemented |
+| Independent staging copy (no hard links) | Implemented |
+| Symlink preservation / special-file rejection | Implemented |
+| Deterministic file-level diff with SHA-256 | Implemented |
+| Transaction workspace with baseline and worktree | Implemented |
+| Source-conflict check before commit | Implemented |
+| Commit rollback for ordinary returned errors | Implemented; not crash-atomic |
+| Discard staged workspace | Implemented |
+| Command runner, OS isolation, network policy | Not implemented |
 
-## Available command
+## Transaction workflow
 
-Build and create a separate filesystem copy:
-
-```sh
-go run ./cmd/chronos snapshot --source . --dest ../chronosbox-stage
-```
-
-The destination must not already exist. The copy excludes Git metadata and ChronosBox's own state directory. This command does not execute the staged project.
-
-Compare the original and staged trees:
+Start a transaction. The workspace must be a new directory outside the source tree:
 
 ```sh
- go run ./cmd/chronos diff --before . --after ../chronosbox-stage
+chronos begin --source . --workspace ../my-project.chronos-tx
 ```
 
-Add `--json` for structured output. The diff reports added, modified, and deleted paths, file SHA-256 values, permission changes, and symlink target changes. Results are sorted by relative path. `.git` and `.chronosbox` are excluded.
+ChronosBox creates:
+- `baseline/` — the source snapshot used for conflict detection.
+- `worktree/` — the independent copy you edit or run trusted commands in.
+- `transaction.json` — transaction source and lifecycle state.
 
-## Available commands
+Review staged changes:
 
 ```sh
-chronos run -- npm install some-package
-chronos diff
-chronos commit
-chronos rollback
+chronos tx-diff --workspace ../my-project.chronos-tx
+chronos tx-diff --workspace ../my-project.chronos-tx --json
 ```
 
-These transaction commands are not implemented yet. Until OS isolation is implemented and audited, treat any future command execution as trusted code only; a filesystem copy does not imply network or process isolation.
+Apply staged changes:
+
+```sh
+chronos commit --workspace ../my-project.chronos-tx
+```
+
+Commit is refused if the source tree has changed since the transaction began. Changes are applied path by path, with an in-process undo log for ordinary errors. This is **not crash-atomic**: power loss or process termination during application can leave a partially updated tree. Do not treat the undo log as a durable recovery journal.
+
+Discard an active transaction without changing the source:
+
+```sh
+chronos rollback --workspace ../my-project.chronos-tx
+```
+
+Rollback removes the transaction workspace. A committed transaction cannot be rolled back by this command.
+
+## Low-level commands
+
+Create a standalone copy:
+
+```sh
+chronos snapshot --source . --dest ../chronosbox-stage
+```
+
+Compare two trees:
+
+```sh
+chronos diff --before . --after ../chronosbox-stage
+chronos diff --before . --after ../chronosbox-stage --json
+```
+
+Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded.
 
 ## Development
 
@@ -64,17 +89,9 @@ go test ./...
 go vet ./...
 ```
 
-## Project layout
-
-- cmd/chronos/ — CLI entry point
-- internal/snapshot/ — filesystem copy and comparison
-- internal/transaction/ — transaction lifecycle
-- internal/sandbox/ — execution policy and future OS isolation
-- docs/ — security model and roadmap
-
 ## Security
 
-Read SECURITY.md before using the prototype. Please report vulnerabilities privately as described there; do not include secrets or exploit payloads in public issues.
+Read [SECURITY.md](SECURITY.md) before use. The current implementation does not prevent a process from accessing files outside the worktree, using the network, spawning background processes, or changing user/system state. Do not run hostile code with the expectation that ChronosBox contains it.
 
 ## Author
 
@@ -82,4 +99,4 @@ Read SECURITY.md before using the prototype. Please report vulnerabilities priva
 
 ## License
 
-MIT. See LICENSE.
+MIT. See [LICENSE](LICENSE).
