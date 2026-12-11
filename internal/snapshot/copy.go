@@ -80,6 +80,9 @@ func CopyTree(src, dst string) error {
 		case info.IsDir():
 			return os.Mkdir(target, info.Mode().Perm())
 		case info.Mode().IsRegular():
+			cloned, err := tryCloneFile(path, target, info.Mode().Perm())
+			if err != nil { return err }
+			if cloned { return nil }
 			return copyFile(path, target, info.Mode().Perm())
 		default:
 			return fmt.Errorf("unsupported file type at %q: %s", rel, info.Mode())
