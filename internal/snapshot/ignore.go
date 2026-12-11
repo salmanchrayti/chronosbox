@@ -87,7 +87,7 @@ func globRegexp(pattern string, basename bool) string {
 	var b strings.Builder
 	b.WriteString("^")
 	if basename {
-		b.WriteString("(?:.*/)?")
+		b.WriteString("(.*/)?")
 	}
 	for i := 0; i < len(pattern); i++ {
 		switch pattern[i] {
@@ -96,7 +96,7 @@ func globRegexp(pattern string, basename bool) string {
 				i++
 				if i+1 < len(pattern) && pattern[i+1] == '/' {
 					i++
-					b.WriteString("(?:.*/)?")
+					b.WriteString("(.*/)?")
 				} else {
 					b.WriteString(".*")
 				}
