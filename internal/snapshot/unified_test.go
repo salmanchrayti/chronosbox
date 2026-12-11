@@ -10,7 +10,7 @@ func TestUnifiedTextDiff(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("UnifiedTextDiff() = (%q, %v, %v)", patch, ok, err)
 	}
-	for _, want := range []string{"--- a/notes.txt", "+++ b/notes.txt", "@@ -1,2 +1,2 @@", " beta\n", "-beta\n", "+gamma\n"} {
+	for _, want := range []string{"--- a/notes.txt", "+++ b/notes.txt", "@@ -1,2 +1,2 @@", " alpha\n", "-beta\n", "+gamma\n"} {
 		if !strings.Contains(patch, want) {
 			t.Errorf("patch %q does not contain %q", patch, want)
 		}
