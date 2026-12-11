@@ -205,7 +205,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 		}
 		if change.After != nil && change.After.Kind == snapshot.Directory && (change.Before == nil || change.Before.Kind != snapshot.Directory) {
 			if err := os.Mkdir(target, 0o700); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
-			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path)})
 			continue
 		}
 		if u.existed {
