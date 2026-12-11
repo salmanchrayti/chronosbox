@@ -11,7 +11,6 @@
 - [x] Commit undo on ordinary returned errors (not crash-atomic)
 - [x] Rollback by discarding an active workspace
 - [x] Command runner with explicit working directory and optional clean environment
-- [ ] Process-tree supervision and durable crash-recovery journal
 - [ ] Durable crash-recovery journal
 - [ ] End-to-end tests on Linux, macOS, and Windows
 
