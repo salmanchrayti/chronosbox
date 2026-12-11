@@ -306,6 +306,7 @@ func copyObject(src, dst string, info os.FileInfo) error {
 		closeErr := out.Close()
 		if copyErr != nil { _ = os.Remove(dst); return copyErr }
 		if closeErr != nil { _ = os.Remove(dst); return closeErr }
+		if err := os.Chmod(dst, info.Mode().Perm()); err != nil { _ = os.Remove(dst); return err }
 		return os.Chtimes(dst, info.ModTime(), info.ModTime())
 	default:
 		return fmt.Errorf("unsupported file type at %s: %s", src, info.Mode())
