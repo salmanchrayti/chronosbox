@@ -119,8 +119,8 @@ func globRegexp(pattern string, basename bool) string {
 func (rules ignoreRules) ignored(rel string, isDir bool) bool {
 	ignored := false
 	for _, rule := range rules {
-		if rule.dirOnly && !isDir && !strings.Contains(rel, "/") {
-			// Descendants of a directory-only match are handled by pruning.
+		if rule.dirOnly && !isDir {
+			// Descendants of matching directories are handled by pruning.
 			continue
 		}
 		if rule.re.MatchString(rel) {
