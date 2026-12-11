@@ -127,6 +127,8 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 		return a.Path < b.Path
 	})
 	undoLog := make([]undo, 0, len(ordered))
+	type pendingMode struct { path string; mode os.FileMode; depth int }
+	var modes []pendingMode
 	backupRoot := filepath.Join(workspace, "undo")
 	if err := os.Mkdir(backupRoot, 0o700); err != nil { return err }
 	for i, change := range ordered {
@@ -144,7 +146,12 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 		} else if !os.IsNotExist(statErr) { return rollback(source, undoLog, statErr) }
 		undoLog = append(undoLog, u)
 		if change.After != nil && change.Before != nil && change.Before.Kind == snapshot.Directory && change.After.Kind == snapshot.Directory {
-			if err := os.Chmod(target, change.After.Mode); err != nil { return rollback(source, undoLog, err) }
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
+			continue
+		}
+		if change.After != nil && change.Before == nil && change.After.Kind == snapshot.Directory {
+			if err := os.Mkdir(target, 0o700); err != nil { return rollback(source, undoLog, err) }
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
 			continue
 		}
 		if u.existed {
@@ -157,6 +164,11 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 			if err := ensureSafeParents(source, change.Path); err != nil { return rollback(source, undoLog, err) }
 			if err := copyObject(src, target, info); err != nil { return rollback(source, undoLog, err) }
 		}
+	}
+	// Apply restrictive directory modes only after all child paths are in place.
+	sort.Slice(modes, func(i, j int) bool { return modes[i].depth > modes[j].depth })
+	for _, item := range modes {
+		if err := os.Chmod(item.path, item.mode); err != nil { return rollback(source, undoLog, err) }
 	}
 	return nil
 }
@@ -177,7 +189,7 @@ func rollback(_ string, log []undo, cause error) error {
 }
 
 func safeTarget(root, rel string) (string, error) {
-	if rel == "" || filepath.IsAbs(rel) || strings.Contains(rel, "\\") || filepath.Clean(filepath.FromSlash(rel)) != filepath.FromSlash(rel) || rel == "." || strings.HasPrefix(rel, "../") {
+	if rel == "" || rel == ".." || filepath.IsAbs(rel) || strings.Contains(rel, "\\") || filepath.Clean(filepath.FromSlash(rel)) != filepath.FromSlash(rel) || rel == "." || strings.HasPrefix(rel, "../") {
 		return "", fmt.Errorf("unsafe transaction path %q", rel)
 	}
 	if err := ensureSafeParents(root, rel); err != nil { return "", err }
