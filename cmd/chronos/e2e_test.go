@@ -13,6 +13,12 @@ import (
 var chronosBinary string
 
 func TestMain(m *testing.M) {
+	// The helper process is launched from the transaction worktree, not the
+	// module root. It must run its selected test without trying to rebuild CLI.
+	if os.Getenv("CHRONOSBOX_E2E_HELPER") == "1" {
+		os.Exit(m.Run())
+	}
+
 	buildDir, err := os.MkdirTemp("", "chronosbox-e2e-build-*")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "create build directory:", err)
@@ -32,7 +38,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	os.Exit(m.Run())
+	exitCode := m.Run()
+	_ = os.RemoveAll(buildDir)
+	os.Exit(exitCode)
 }
 
 func TestE2ECommandHelper(t *testing.T) {
