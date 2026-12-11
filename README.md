@@ -24,9 +24,11 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 
 | Capability | Status |
 |---|---|
-| Independent staging copy (no hard links) | Implemented |\n| Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |
+| Independent staging copy (no hard links) | Implemented |
+| Copy-on-write acceleration | Linux reflink (`FICLONE`) when supported; safe byte-copy fallback elsewhere |
 | Symlink preservation / special-file rejection | Implemented |
-| Deterministic file-level diff with SHA-256 | Implemented |\n| Unified text patches | Implemented for bounded UTF-8 text files; binary/large files fall back to metadata and hashes |
+| Deterministic file-level diff with SHA-256 | Implemented |
+| Unified text patches | Implemented for bounded UTF-8 text files; binary/large files fall back to metadata and hashes |
 | Transaction workspace with baseline and worktree | Implemented |
 | Source-conflict check before commit | Implemented |
 | Durable commit recovery journal | Implemented; manual recovery, not crash-atomic |
@@ -107,7 +109,9 @@ chronos diff --before . --after ../chronosbox-stage --json
 chronos diff --before . --after ../chronosbox-stage --unified
 ```
 
-On Linux, regular files are cloned with the filesystem `FICLONE` reflink ioctl when the source filesystem supports it; this is copy-on-write, not a hard link. Unsupported filesystems fall back to a normal independent byte copy. Other operating systems currently use the portable byte-copy path. A clone failure never leaves a partial destination that is treated as a completed copy.\n\nDiff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
+On Linux, regular files are cloned with the filesystem `FICLONE` reflink ioctl when the source filesystem supports it; this is copy-on-write, not a hard link. Unsupported filesystems fall back to a normal independent byte copy. Other operating systems currently use the portable byte-copy path. A clone failure never leaves a partial destination that is treated as a completed copy.
+
+Diff reports added, modified, and deleted paths, SHA-256 hashes, permission changes, and symlink-target changes. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
 
 ## 🧪 Development
 
