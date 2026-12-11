@@ -27,6 +27,6 @@ The diff intentionally excludes `.git` and `.chronosbox`. Commit also refuses to
 
 ## Command runner limitations
 
-The command runner sets the child process working directory to the transaction worktree, but does not restrict filesystem access. Commands run with the caller's OS privileges and can read or modify files outside the worktree, access the network, and start background or descendant processes. Interrupt handling cancels the direct child process; process-tree termination is not guaranteed.
+The command runner sets the child process working directory to the transaction worktree, but does not restrict filesystem access. Commands run with the caller's OS privileges and can read or modify files outside the worktree, access the network, and start background or descendant processes. On Linux, macOS, and supported BSD Unix targets, the runner starts commands in a new process group and sends a graceful termination signal followed by a force-kill after a grace period when canceled. This does not contain descendants that deliberately detach or move to another process group. On Windows and fallback platforms, only the direct child is terminated; Windows Job Object support is not yet implemented.
 
 By default the child inherits the caller's environment. The optional `--clean-env` mode retains a small cross-platform allowlist (PATH, home, temporary-directory, and essential Windows system variables). This is convenience hardening only, not a security boundary: executables and scripts can still access other resources available to the user.
