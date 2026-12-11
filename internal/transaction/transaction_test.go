@@ -2,11 +2,15 @@ package transaction
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/salmanchrayti/chronosbox/internal/snapshot"
 )
 
 func write(t *testing.T, root, name, value string) {
@@ -191,4 +195,77 @@ func TestRunCancellationStopsChild(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("command did not stop after cancellation")
 	}
+}
+
+
+func TestRecoverRollsBackInterruptedCommit(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	write(t, source, "edit.txt", "before")
+	tx, err := Begin(source, workspace)
+	if err != nil { t.Fatal(err) }
+	write(t, tx.Worktree, "edit.txt", "after")
+	write(t, tx.Worktree, "new.txt", "new")
+	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
+	if err != nil { t.Fatal(err) }
+
+	crash := fmt.Errorf("simulated process interruption")
+	err = applyChangesWithHook(source, tx.Worktree, tx.Root, changes, func(index int) error {
+		if index == 0 { return crash }
+		return nil
+	})
+	if !errors.Is(err, crash) { t.Fatalf("got %v, want simulated interruption", err) }
+	got, err := os.ReadFile(filepath.Join(source, "edit.txt"))
+	if err != nil { t.Fatal(err) }
+	if string(got) != "after" { t.Fatalf("expected partially applied source before recovery, got %q", got) }
+
+	if err := Recover(workspace); err != nil { t.Fatal(err) }
+	got, err = os.ReadFile(filepath.Join(source, "edit.txt"))
+	if err != nil { t.Fatal(err) }
+	if string(got) != "before" { t.Fatalf("recovered edit = %q, want before", got) }
+	if _, err := os.Lstat(filepath.Join(source, "new.txt")); !os.IsNotExist(err) {
+		t.Fatalf("recovery left added file behind: %v", err)
+	}
+	if hasJournal(workspace) { t.Fatal("recovery journal was not cleaned up") }
+}
+
+func TestRecoverFinalizesDurableCommitMarker(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	write(t, source, "file.txt", "before")
+	tx, err := Begin(source, workspace)
+	if err != nil { t.Fatal(err) }
+	write(t, tx.Worktree, "file.txt", "after")
+	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
+	if err != nil { t.Fatal(err) }
+	if err := applyChanges(source, tx.Worktree, tx.Root, changes); err != nil { t.Fatal(err) }
+
+	if err := Recover(workspace); err != nil { t.Fatal(err) }
+	opened, err := Open(workspace)
+	if err != nil { t.Fatal(err) }
+	if opened.Metadata.State != committed { t.Fatalf("state = %q, want committed", opened.Metadata.State) }
+	if hasJournal(workspace) { t.Fatal("committed journal was not cleaned up") }
+}
+
+func TestRollbackRecoversPendingCommitBeforeDiscard(t *testing.T) {
+	root := t.TempDir()
+	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	write(t, source, "file.txt", "before")
+	tx, err := Begin(source, workspace)
+	if err != nil { t.Fatal(err) }
+	write(t, tx.Worktree, "file.txt", "after")
+	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
+	if err != nil { t.Fatal(err) }
+	err = applyChangesWithHook(source, tx.Worktree, tx.Root, changes, func(int) error {
+		return fmt.Errorf("simulated interruption")
+	})
+	if err == nil { t.Fatal("expected simulated interruption") }
+	if err := tx.Rollback(); err != nil { t.Fatal(err) }
+	got, err := os.ReadFile(filepath.Join(source, "file.txt"))
+	if err != nil { t.Fatal(err) }
+	if string(got) != "before" { t.Fatalf("rollback left source as %q", got) }
+	if _, err := os.Lstat(workspace); !os.IsNotExist(err) { t.Fatalf("workspace still exists: %v", err) }
 }
