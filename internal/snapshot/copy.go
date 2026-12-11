@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // CopyTree copies src into dst without hard links and without following symlinks.
@@ -52,6 +53,7 @@ func CopyTree(src, dst string) error {
 		}
 	}()
 
+	var directories []struct { source, target string; modTime time.Time }
 	err = filepath.WalkDir(srcAbs, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -87,12 +89,15 @@ func CopyTree(src, dst string) error {
 			}
 			return os.Symlink(link, target)
 		case info.IsDir():
-			return os.Mkdir(target, info.Mode().Perm())
+			if err := os.Mkdir(target, info.Mode().Perm()); err != nil { return err }
+			directories = append(directories, struct { source, target string; modTime time.Time }{path, target, info.ModTime()})
+			return nil
 		case info.Mode().IsRegular():
 			cloned, err := tryCloneFile(path, target, info.Mode().Perm())
 			if err != nil { return err }
-			if cloned { return nil }
-			return copyFile(path, target, info.Mode().Perm())
+			if cloned { return os.Chtimes(target, info.ModTime(), info.ModTime()) }
+			if err := copyFile(path, target, info.Mode().Perm()); err != nil { return err }
+			return os.Chtimes(target, info.ModTime(), info.ModTime())
 		default:
 			return fmt.Errorf("unsupported file type at %q: %s", rel, info.Mode())
 		}
@@ -100,6 +105,12 @@ func CopyTree(src, dst string) error {
 	if err != nil {
 		return fmt.Errorf("copy tree: %w", err)
 	}
+	// Restore directory timestamps after children have been created.
+	for i := len(directories)-1; i >= 0; i-- {
+		item := directories[i]
+		if err := os.Chtimes(item.target, item.modTime, item.modTime); err != nil { return fmt.Errorf("preserve directory timestamp %q: %w", item.source, err) }
+	}
+	if err := os.Chtimes(dstAbs, rootInfo.ModTime(), rootInfo.ModTime()); err != nil { return fmt.Errorf("preserve root timestamp: %w", err) }
 	ok = true
 	return nil
 }
