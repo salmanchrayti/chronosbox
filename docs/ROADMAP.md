@@ -6,7 +6,7 @@
 - [x] Independent staging copy (no hard links)
 - [x] Preserve symlinks; reject unsupported special files
 - [ ] Command runner with explicit working directory
-- [ ] Deterministic file-level diff and hashes
+- [x] Deterministic file-level diff and SHA-256 hashes
 - [ ] Transaction metadata and rollback
 - [ ] Safe, recoverable commit algorithm
 - [ ] End-to-end tests on Linux, macOS, and Windows
