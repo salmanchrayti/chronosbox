@@ -159,6 +159,15 @@ func TestDiffLargeTreeReturnsStableSortedChanges(t *testing.T) {
 			path := filepath.Join(root, name)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { t.Fatal(err) }
 			if err := os.WriteFile(path, []byte(fmt.Sprintf("content-%03d", i)), 0o600); err != nil { t.Fatal(err) }
+			stamp := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+			if err := os.Chtimes(path, stamp, stamp); err != nil { t.Fatal(err) }
+		}
+	}
+	// Normalize directory timestamps so this test isolates file content changes.
+	dirStamp := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, root := range []string{before, after} {
+		for _, name := range append([]string{"nested"}, func() []string { var names []string; for i := 0; i < 10; i++ { names = append(names, fmt.Sprintf("nested/%03d", i)) }; return names }()...) {
+			if err := os.Chtimes(filepath.Join(root, name), dirStamp, dirStamp); err != nil { t.Fatal(err) }
 		}
 	}
 	if err := os.WriteFile(filepath.Join(after, "nested", "005", "file-155.txt"), []byte("changed"), 0o600); err != nil { t.Fatal(err) }
