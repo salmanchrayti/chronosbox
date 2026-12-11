@@ -1,0 +1,39 @@
+package snapshot
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestCopyTreeMakesIndependentCopy(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	if err := os.Mkdir(src, 0o755); err != nil { t.Fatal(err) }
+	original := filepath.Join(src, "hello.txt")
+	if err := os.WriteFile(original, []byte("before"), 0o600); err != nil { t.Fatal(err) }
+	if err := CopyTree(src, dst); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dst, "hello.txt"), []byte("after!"), 0o600); err != nil { t.Fatal(err) }
+	got, err := os.ReadFile(original)
+	if err != nil { t.Fatal(err) }
+	if string(got) != "before" { t.Fatalf("source changed through staged copy: %q", got) }
+}
+
+func TestCopyTreePreservesSymlink(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	if err := os.Mkdir(src, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Symlink("missing-target", filepath.Join(src, "link")); err != nil { t.Skipf("symlink unavailable: %v", err) }
+	if err := CopyTree(src, dst); err != nil { t.Fatal(err) }
+	got, err := os.Readlink(filepath.Join(dst, "link"))
+	if err != nil { t.Fatal(err) }
+	if got != "missing-target" { t.Fatalf("link target = %q", got) }
+}
+
+func TestCopyTreeRejectsExistingDestination(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	if err := os.Mkdir(src, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(dst, 0o755); err != nil { t.Fatal(err) }
+	if err := CopyTree(src, dst); err == nil { t.Fatal("expected destination conflict") }
+}
