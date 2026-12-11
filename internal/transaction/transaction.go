@@ -252,7 +252,7 @@ func rejectControlDirectories(root string) error {
 	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil { return err }
 		if path == root { return nil }
-		if entry.IsDir() && (entry.Name() == ".git" || entry.Name() == ".chronosbox") {
+		if entry.Name() == ".git" || entry.Name() == ".chronosbox" {
 			return fmt.Errorf("refusing to replace directory containing protected control directory %q", path)
 		}
 		return nil
