@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
+)
 
 const (
 	journalFile = "recovery.jsonl"
