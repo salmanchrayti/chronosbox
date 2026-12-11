@@ -1,10 +1,12 @@
 package transaction
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -257,4 +259,57 @@ func rejectControlDirectories(root string) error {
 		}
 		return nil
 	})
+}
+
+
+// Run executes a command with the transaction worktree as its working directory.
+// The command is not sandboxed: it retains the caller's OS privileges and may
+// access files and network resources outside the worktree.
+func (tx *Transaction) Run(ctx context.Context, command []string, cleanEnv bool) error {
+	if tx.Metadata.State != active {
+		return fmt.Errorf("transaction is %s", tx.Metadata.State)
+	}
+	if len(command) == 0 || strings.TrimSpace(command[0]) == "" {
+		return fmt.Errorf("a command is required")
+	}
+	info, err := os.Lstat(tx.Worktree)
+	if err != nil {
+		return fmt.Errorf("inspect transaction worktree: %w", err)
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("transaction worktree must be a real directory")
+	}
+	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	cmd.Dir = tx.Worktree
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if cleanEnv {
+		cmd.Env = cleanEnvironment(os.Environ())
+	}
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("run %q: %w", command[0], err)
+	}
+	return nil
+}
+
+// cleanEnvironment keeps only variables commonly required to locate programs,
+// temporary directories, and the current user's home directory.
+func cleanEnvironment(environment []string) []string {
+	allowed := map[string]bool{
+		"PATH": true, "HOME": true, "USERPROFILE": true,
+		"TMP": true, "TEMP": true, "SYSTEMROOT": true, "WINDIR": true,
+	}
+	result := make([]string, 0, len(allowed))
+	for _, item := range environment {
+		key, _, ok := strings.Cut(item, "=")
+		if !ok {
+			continue
+		}
+		normalized := strings.ToUpper(key)
+		if allowed[normalized] {
+			result = append(result, item)
+		}
+	}
+	return result
 }
