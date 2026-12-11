@@ -20,7 +20,7 @@
 
 - [x] Unified text diffs (bounded UTF-8 text; binary/large-file fallback)
 - [x] Linux copy-on-write reflink acceleration when supported (portable byte-copy fallback)
-- [ ] Ignore rules and large-tree performance work
+- [x] Root-level `.chronosignore` rules and bounded parallel hashing for large trees
 - [ ] More complete metadata preservation
 
 ## v0.3.0 — operating-system enforcement
