@@ -38,7 +38,7 @@ func CopyTree(src, dst string) error {
 	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("source must be a real directory")
 	}
-	if err := os.Mkdir(dstAbs, rootInfo.Mode().Perm()); err != nil {
+	rules, err := loadIgnoreRules(srcAbs)\n\tif err != nil { return fmt.Errorf("load ignore rules: %w", err) }\n\tif err := os.Mkdir(dstAbs, rootInfo.Mode().Perm()); err != nil {
 		return fmt.Errorf("create destination: %w", err)
 	}
 	ok := false
