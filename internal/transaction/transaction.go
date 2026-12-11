@@ -93,6 +93,7 @@ func (tx *Transaction) Diff() ([]snapshot.Change, error) {
 // returned error, but the whole-tree update is not crash-atomic.
 func (tx *Transaction) Commit() error {
 	if tx.Metadata.State != active { return fmt.Errorf("transaction is %s", tx.Metadata.State) }
+	if hasJournal(tx.Root) { return fmt.Errorf("transaction has a pending recovery journal; run chronos recover before retrying") }
 	conflicts, err := snapshot.Diff(tx.Baseline, tx.Metadata.Source)
 	if err != nil { return fmt.Errorf("check source conflicts: %w", err) }
 	if len(conflicts) != 0 { return fmt.Errorf("source changed since transaction began (%d conflicting paths); commit refused", len(conflicts)) }
@@ -103,7 +104,10 @@ func (tx *Transaction) Commit() error {
 	}
 	tx.Metadata.State = committed
 	if err := tx.save(); err != nil {
-		return fmt.Errorf("changes were applied but transaction state could not be saved: %w", err)
+		return fmt.Errorf("changes were applied and journaled as committed, but transaction state could not be saved: %w", err)
+	}
+	if err := cleanupJournal(tx.Root); err != nil {
+		return fmt.Errorf("transaction committed but recovery journal cleanup failed: %w", err)
 	}
 	return nil
 }
@@ -117,6 +121,18 @@ func (tx *Transaction) Rollback() error {
 type undo struct { path, backup string; existed bool; mode os.FileMode }
 
 func applyChanges(source, staged, workspace string, changes []snapshot.Change) error {
+	return applyChangesWithHook(source, staged, workspace, changes, nil)
+}
+
+// applyChangesWithHook exposes a test-only interruption point after each
+// applied path. A non-nil hook error deliberately leaves the journal intact.
+func applyChangesWithHook(source, staged, workspace string, changes []snapshot.Change, afterApply func(int) error) error {
+	journalPath := filepath.Join(workspace, journalFile)
+	journal, err := os.OpenFile(journalPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil { return fmt.Errorf("create recovery journal: %w", err) }
+	if err := journal.Sync(); err != nil { _ = journal.Close(); return err }
+	if err := journal.Close(); err != nil { return err }
+
 	ordered := append([]snapshot.Change(nil), changes...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i], ordered[j]
@@ -151,48 +167,77 @@ func applyChanges(source, staged, workspace string, changes []snapshot.Change) e
 	undoLog := make([]undo, 0, len(ordered))
 	type pendingMode struct { path string; mode os.FileMode; depth int }
 	var modes []pendingMode
-	backupRoot := filepath.Join(workspace, "undo")
+	backupRoot := filepath.Join(workspace, backupDir)
 	if err := os.Mkdir(backupRoot, 0o700); err != nil { return err }
 	for i, change := range ordered {
 		target, err := safeTarget(source, change.Path)
-		if err != nil { return rollback(source, undoLog, err) }
+		if err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 		u := undo{path: target, backup: filepath.Join(backupRoot, fmt.Sprintf("%06d", i))}
 		info, statErr := os.Lstat(target)
 		if statErr == nil {
 			if info.IsDir() && (change.After == nil || change.After.Kind != snapshot.Directory) {
-				if err := rejectControlDirectories(target); err != nil { return rollback(source, undoLog, err) }
+				if err := rejectControlDirectories(target); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 			}
 			u.existed = true
 			u.mode = info.Mode()
-			if err := copyObject(target, u.backup, info); err != nil { return rollback(source, undoLog, err) }
+			if err := copyObject(target, u.backup, info); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 		} else if !os.IsNotExist(statErr) { return rollback(source, undoLog, statErr) }
 		undoLog = append(undoLog, u)
+		backupName := ""
+		if u.existed {
+			backupName = filepath.Join(backupDir, filepath.Base(u.backup))
+			if err := syncBackup(u.backup); err != nil {
+				return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
+			}
+		}
+		if err := appendJournal(workspace, journalRecord{Type: "operation", Path: change.Path, Backup: backupName, Existed: u.existed}); err != nil {
+			return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
+		}
 		if change.After != nil && change.Before != nil && change.Before.Kind == snapshot.Directory && change.After.Kind == snapshot.Directory {
 			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
 			continue
 		}
 		if change.After != nil && change.After.Kind == snapshot.Directory && (change.Before == nil || change.Before.Kind != snapshot.Directory) {
-			if err := os.Mkdir(target, 0o700); err != nil { return rollback(source, undoLog, err) }
+			if err := os.Mkdir(target, 0o700); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, depth: depth(change.Path)})
 			continue
 		}
 		if u.existed {
-			if err := os.RemoveAll(target); err != nil { return rollback(source, undoLog, err) }
+			if err := os.RemoveAll(target); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 		}
 		if change.After != nil {
 			src := filepath.Join(staged, filepath.FromSlash(change.Path))
 			info, err := os.Lstat(src)
-			if err != nil { return rollback(source, undoLog, err) }
-			if err := ensureSafeParents(source, change.Path); err != nil { return rollback(source, undoLog, err) }
-			if err := copyObject(src, target, info); err != nil { return rollback(source, undoLog, err) }
+			if err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
+			if err := ensureSafeParents(source, change.Path); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
+			if err := copyObject(src, target, info); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
+		}
+		if afterApply != nil {
+			if err := afterApply(i); err != nil { return err }
 		}
 	}
 	// Apply restrictive directory modes only after all child paths are in place.
 	sort.Slice(modes, func(i, j int) bool { return modes[i].depth > modes[j].depth })
 	for _, item := range modes {
-		if err := os.Chmod(item.path, item.mode); err != nil { return rollback(source, undoLog, err) }
+		if err := os.Chmod(item.path, item.mode); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
+	}
+	if err := appendJournal(workspace, journalRecord{Type: "committed"}); err != nil {
+		return rollbackWithJournal(source, workspace, undoLog, err)
 	}
 	return nil
+}
+
+func rollbackWithJournal(source, workspace string, log []undo, cause error) error {
+	if err := rollback(source, log, cause); err != nil {
+		return err
+	}
+	if err := appendJournal(workspace, journalRecord{Type: "rolled_back"}); err != nil {
+		return fmt.Errorf("%v; could not mark journal rolled back: %w", cause, err)
+	}
+	if err := cleanupJournal(workspace); err != nil {
+		return fmt.Errorf("%v; could not clean recovery journal: %w", cause, err)
+	}
+	return cause
 }
 
 func rollback(_ string, log []undo, cause error) error {
