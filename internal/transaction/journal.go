@@ -1,7 +1,6 @@
 package transaction
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"os"
