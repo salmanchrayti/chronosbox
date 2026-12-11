@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/salmanchrayti/chronosbox/internal/snapshot"
 )
 
 const (
@@ -223,6 +222,3 @@ func syncBackup(path string) error {
 	return file.Sync()
 }
 
-// Keep the snapshot import tied to this package's journal implementation and
-// make accidental journal paths to excluded control data impossible.
-var _ = snapshot.Change{}
