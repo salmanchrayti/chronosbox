@@ -283,7 +283,7 @@ func (tx *Transaction) Run(ctx context.Context, command []string, cleanEnv bool)
 	if !filepath.IsAbs(executable) && strings.ContainsAny(executable, `/\\`) {
 		executable = filepath.Join(tx.Worktree, executable)
 	}
-	cmd := exec.CommandContext(ctx, executable, command[1:]...)
+	cmd := exec.Command(executable, command[1:]...)
 	cmd.Dir = tx.Worktree
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
@@ -291,7 +291,7 @@ func (tx *Transaction) Run(ctx context.Context, command []string, cleanEnv bool)
 	if cleanEnv {
 		cmd.Env = cleanEnvironment(os.Environ())
 	}
-	if err := cmd.Run(); err != nil {
+	if err := runSupervised(ctx, cmd); err != nil {
 		return fmt.Errorf("run %q: %w", command[0], err)
 	}
 	return nil
