@@ -84,8 +84,8 @@ func readJournal(root string) ([]journalRecord, error) {
 }
 
 func hasJournal(root string) bool {
-	info, err := os.Lstat(filepath.Join(root, journalFile))
-	return err == nil && info.Mode().IsRegular()
+	_, err := os.Lstat(filepath.Join(root, journalFile))
+	return err == nil
 }
 
 func cleanupJournal(root string) error {
@@ -111,6 +111,11 @@ func Recover(workspace string) error {
 func (tx *Transaction) recoverJournal() error {
 	if !hasJournal(tx.Root) {
 		return nil
+	}
+	journalInfo, err := os.Lstat(filepath.Join(tx.Root, journalFile))
+	if err != nil { return err }
+	if !journalInfo.Mode().IsRegular() || journalInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("recovery journal must be a regular file")
 	}
 	records, err := readJournal(tx.Root)
 	if err != nil {
@@ -148,6 +153,11 @@ func (tx *Transaction) recoverJournal() error {
 		if record.Type != "operation" {
 			continue
 		}
+		for _, part := range strings.Split(filepath.ToSlash(record.Path), "/") {
+			if part == ".git" || part == ".chronosbox" {
+				return fmt.Errorf("refusing to recover protected control path %q", record.Path)
+			}
+		}
 		target, err := safeTarget(tx.Metadata.Source, record.Path)
 		if err != nil {
 			return fmt.Errorf("unsafe path in recovery journal: %w", err)
@@ -160,6 +170,11 @@ func (tx *Transaction) recoverJournal() error {
 			if cleanBackup != filepath.Join(backupDir, filepath.Base(cleanBackup)) ||
 				!strings.HasPrefix(filepath.ToSlash(cleanBackup), backupDir+"/") {
 				return fmt.Errorf("unsafe backup path in recovery journal: %q", record.Backup)
+			}
+			backupRoot := filepath.Join(tx.Root, backupDir)
+			rootInfo, err := os.Lstat(backupRoot)
+			if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("recovery backup directory is missing or unsafe")
 			}
 			backup := filepath.Join(tx.Root, cleanBackup)
 			info, err := os.Lstat(backup)
