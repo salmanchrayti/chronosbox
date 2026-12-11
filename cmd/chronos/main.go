@@ -32,9 +32,9 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage:")
 	fmt.Fprintln(os.Stderr, "  chronos snapshot --source DIR --dest NEW_DIR")
-	fmt.Fprintln(os.Stderr, "  chronos diff --before DIR --after DIR [--json]")
+	fmt.Fprintln(os.Stderr, "  chronos diff --before DIR --after DIR [--json] [--unified]")
 	fmt.Fprintln(os.Stderr, "  chronos begin --source DIR --workspace NEW_DIR")
-	fmt.Fprintln(os.Stderr, "  chronos tx-diff --workspace DIR [--json]")
+	fmt.Fprintln(os.Stderr, "  chronos tx-diff --workspace DIR [--json] [--unified]")
 	fmt.Fprintln(os.Stderr, "  chronos commit --workspace DIR")
 	fmt.Fprintln(os.Stderr, "  chronos rollback --workspace DIR")
 	fmt.Fprintln(os.Stderr, "  chronos recover --workspace DIR")
