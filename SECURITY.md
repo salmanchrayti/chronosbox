@@ -20,7 +20,9 @@ Use only trusted commands in the prototype. Run with least privilege, in a dispo
 
 The transaction manager compares the source tree with its baseline before applying staged changes and refuses a commit when it detects a difference. This check is not a filesystem lock: another process can still change files between the check and application.
 
-Commit applies paths individually and keeps an in-memory undo log. It attempts to restore already-applied paths when an ordinary operation returns an error. The undo log is not durable, so a crash, power loss, forced termination, or rollback failure can leave a partially applied source tree. Keep independent backups and do not use this prototype for critical data.
+Commit applies paths individually. Before each mutation, it copies the original path into the transaction workspace and appends a flushed record to `recovery.jsonl`. If the process terminates before a committed marker is recorded, `chronos recover --workspace DIR` restores recorded paths in reverse order. If a committed marker is present, recovery finalizes transaction metadata. Recovery can be retried if interrupted.
+
+This is not crash-atomic: the source can remain partially changed until recovery is run. Journal records and regular backup files are flushed, but directory-entry durability is not guaranteed uniformly across operating systems and filesystems. Do not interpret this as protection against power loss, failing storage, corrupted backups, or all filesystem failure modes. The source-conflict check is not a lock, so concurrent external writers can race with commit and recovery. Preserve the workspace and independent backups until the transaction is settled.
 
 The diff intentionally excludes `.git` and `.chronosbox`. Commit also refuses to replace or delete a directory containing either protected control directory. The transaction manager does not yet preserve all filesystem metadata (for example ownership, ACLs, extended attributes, and timestamps).
 
