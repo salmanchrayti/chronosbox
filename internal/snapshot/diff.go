@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 )
 
 type EntryKind string
@@ -33,11 +32,11 @@ const (
 // Entry is a stable, path-relative description of one filesystem object.
 // Hash is populated for regular files; symlink targets are recorded separately.
 type Entry struct {
-	Path         string     `json:"path"`
-	Kind         EntryKind  `json:"kind"`
-	Mode         fs.FileMode `json:"mode"`
-	SHA256       string     `json:"sha256,omitempty"`
-	LinkTarget   string     `json:"link_target,omitempty"`
+	Path       string     `json:"path"`
+	Kind       EntryKind  `json:"kind"`
+	Mode       fs.FileMode `json:"mode"`
+	SHA256     string     `json:"sha256,omitempty"`
+	LinkTarget string     `json:"link_target,omitempty"`
 }
 
 // Change describes the transition from a before tree to an after tree.
@@ -63,11 +62,17 @@ func Diff(beforeRoot, afterRoot string) ([]Change, error) {
 	}
 
 	paths := make(map[string]struct{}, len(before)+len(after))
-	for path := range before { paths[path] = struct{}{} }
-	for path := range after { paths[path] = struct{}{} }
+	for path := range before {
+		paths[path] = struct{}{}
+	}
+	for path := range after {
+		paths[path] = struct{}{}
+	}
 
 	ordered := make([]string, 0, len(paths))
-	for path := range paths { ordered = append(ordered, path) }
+	for path := range paths {
+		ordered = append(ordered, path)
+	}
 	sort.Strings(ordered)
 
 	changes := make([]Change, 0)
@@ -77,13 +82,13 @@ func Diff(beforeRoot, afterRoot string) ([]Change, error) {
 		switch {
 		case !bok:
 			entry := a
-			changes = append(changes, Change{Path:path, Status:Added, After:&entry})
+			changes = append(changes, Change{Path: path, Status: Added, After: &entry})
 		case !aok:
 			entry := b
-			changes = append(changes, Change{Path:path, Status:Deleted, Before:&entry})
+			changes = append(changes, Change{Path: path, Status: Deleted, Before: &entry})
 		case !entriesEqual(b, a):
 			beforeEntry, afterEntry := b, a
-			changes = append(changes, Change{Path:path, Status:Modified, Before:&beforeEntry, After:&afterEntry})
+			changes = append(changes, Change{Path: path, Status: Modified, Before: &beforeEntry, After: &afterEntry})
 		}
 	}
 	return changes, nil
@@ -91,55 +96,79 @@ func Diff(beforeRoot, afterRoot string) ([]Change, error) {
 
 func scanTree(root string) (map[string]Entry, error) {
 	abs, err := filepath.Abs(root)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	info, err := os.Lstat(abs)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("root must be a real directory: %s", root)
 	}
 
 	entries := make(map[string]Entry)
 	err = filepath.WalkDir(abs, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil { return walkErr }
-		if path == abs { return nil }
+		if walkErr != nil {
+			return walkErr
+		}
+		if path == abs {
+			return nil
+		}
 		rel, err := filepath.Rel(abs, path)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 		if isControlPath(rel) {
-			if d.IsDir() { return filepath.SkipDir }
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
 		info, err := os.Lstat(path)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 
-		entry := Entry{Path:rel, Mode:info.Mode().Perm()}
+		entry := Entry{Path: rel, Mode: info.Mode().Perm()}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
 			entry.Kind = Symlink
 			entry.LinkTarget, err = os.Readlink(path)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 		case info.IsDir():
 			entry.Kind = Directory
 		case info.Mode().IsRegular():
 			entry.Kind = RegularFile
 			entry.SHA256, err = hashFile(path)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("unsupported file type at %q: %s", rel, info.Mode())
 		}
 		entries[rel] = entry
 		return nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return entries, nil
 }
 
 func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil { return "", err }
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
