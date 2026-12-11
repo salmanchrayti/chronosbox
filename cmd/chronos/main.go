@@ -2,10 +2,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 
 	"github.com/salmanchrayti/chronosbox/internal/snapshot"
 	"github.com/salmanchrayti/chronosbox/internal/transaction"
@@ -20,6 +22,7 @@ func main() {
 	case "tx-diff": runTransactionDiff(os.Args[2:])
 	case "commit": runCommit(os.Args[2:])
 	case "rollback": runRollback(os.Args[2:])
+	case "run": runCommand(os.Args[2:])
 	default: usage(); os.Exit(2)
 	}
 }
@@ -32,6 +35,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "  chronos tx-diff --workspace DIR [--json]")
 	fmt.Fprintln(os.Stderr, "  chronos commit --workspace DIR")
 	fmt.Fprintln(os.Stderr, "  chronos rollback --workspace DIR")
+	fmt.Fprintln(os.Stderr, "  chronos run --workspace DIR [--clean-env] -- COMMAND [ARG...]")
 }
 
 func runSnapshot(args []string) {
@@ -119,4 +123,29 @@ func printChanges(changes []snapshot.Change, asJSON bool) {
 func fatal(code int, operation string, err error) {
 	fmt.Fprintf(os.Stderr, "chronos: %s failed: %v\n", operation, err)
 	os.Exit(code)
+}
+
+func runCommand(args []string) {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	workspace := fs.String("workspace", "", "transaction workspace")
+	cleanEnv := fs.Bool("clean-env", false, "inherit only PATH, home, temp, and essential Windows variables")
+	if err := fs.Parse(args); err != nil {
+		fatal(2, "run", err)
+	}
+	if *workspace == "" {
+		fatal(2, "run", fmt.Errorf("--workspace is required"))
+	}
+	command := fs.Args()
+	if len(command) == 0 {
+		fatal(2, "run", fmt.Errorf("command is required after --"))
+	}
+	tx, err := transaction.Open(*workspace)
+	if err != nil {
+		fatal(1, "run", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := tx.Run(ctx, command, *cleanEnv); err != nil {
+		fatal(1, "run", err)
+	}
 }
