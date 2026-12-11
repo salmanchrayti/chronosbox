@@ -15,3 +15,11 @@ Please do not publish exploitable vulnerabilities or sensitive data in public is
 ## Safe use
 
 Use only trusted commands in the prototype. Run with least privilege, in a disposable checkout or VM, and keep backups of important data.
+
+## Transaction commit limitations
+
+The transaction manager compares the source tree with its baseline before applying staged changes and refuses a commit when it detects a difference. This check is not a filesystem lock: another process can still change files between the check and application.
+
+Commit applies paths individually and keeps an in-memory undo log. It attempts to restore already-applied paths when an ordinary operation returns an error. The undo log is not durable, so a crash, power loss, forced termination, or rollback failure can leave a partially applied source tree. Keep independent backups and do not use this prototype for critical data.
+
+The diff intentionally excludes `.git` and `.chronosbox`. Commit also refuses to replace or delete a directory containing either protected control directory. The transaction manager does not yet preserve all filesystem metadata (for example ownership, ACLs, extended attributes, and timestamps).
