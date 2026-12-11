@@ -115,6 +115,10 @@ func (tx *Transaction) Commit() error {
 // Rollback discards the workspace. It never modifies the source tree.
 func (tx *Transaction) Rollback() error {
 	if tx.Metadata.State != active { return fmt.Errorf("transaction is %s", tx.Metadata.State) }
+	if hasJournal(tx.Root) {
+		if err := tx.recoverJournal(); err != nil { return fmt.Errorf("recover interrupted commit before discarding transaction: %w", err) }
+		if tx.Metadata.State != active { return fmt.Errorf("transaction is %s after recovery", tx.Metadata.State) }
+	}
 	return os.RemoveAll(tx.Root)
 }
 
@@ -157,10 +161,10 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 		info, err := os.Lstat(target)
 		if err != nil {
 			if os.IsNotExist(err) { continue }
-			return err
+			return rollbackWithJournal(source, workspace, nil, err)
 		}
 		if info.IsDir() {
-			if err := rejectControlDirectories(target); err != nil { return err }
+			if err := rejectControlDirectories(target); err != nil { return rollbackWithJournal(source, workspace, nil, err) }
 		}
 	}
 
@@ -168,7 +172,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 	type pendingMode struct { path string; mode os.FileMode; depth int }
 	var modes []pendingMode
 	backupRoot := filepath.Join(workspace, backupDir)
-	if err := os.Mkdir(backupRoot, 0o700); err != nil { return err }
+	if err := os.Mkdir(backupRoot, 0o700); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
 	for i, change := range ordered {
 		target, err := safeTarget(source, change.Path)
 		if err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
@@ -181,7 +185,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 			u.existed = true
 			u.mode = info.Mode()
 			if err := copyObject(target, u.backup, info); err != nil { return rollbackWithJournal(source, workspace, undoLog, err) }
-		} else if !os.IsNotExist(statErr) { return rollback(source, undoLog, statErr) }
+		} else if !os.IsNotExist(statErr) { return rollbackWithJournal(source, workspace, undoLog, statErr) }
 		undoLog = append(undoLog, u)
 		backupName := ""
 		if u.existed {
