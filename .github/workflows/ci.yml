@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'roadmap/**']
   pull_request:
 
 permissions:
@@ -25,9 +25,12 @@ jobs:
           cache: true
       - name: Check Go formatting
         shell: bash
+        # Git for Windows may convert LF files to CRLF; restore index bytes before gofmt.
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          git config core.autocrlf false
+          git checkout-index --force --all
           changed_go_files="$(git diff --name-only "${BASE_SHA}"...HEAD -- '*.go')"
           if [ -z "$changed_go_files" ]; then
             echo "No Go files changed; formatting check skipped."
@@ -53,3 +56,5 @@ jobs:
       - name: Run race detector (Linux)
         if: runner.os == 'Linux'
         run: go test -race ./...
+      - name: Record performance baseline
+        run: go test -run '^$' -bench '^(BenchmarkCopyTree|BenchmarkDiff|BenchmarkBegin)$' -benchmem -count=3 ./...

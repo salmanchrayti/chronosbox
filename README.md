@@ -146,9 +146,9 @@ go vet ./...
 
 Read [SECURITY.md](SECURITY.md) before use. The command runner does not prevent a process from accessing files outside the worktree, using the network, spawning background processes, or changing user/system state. `--clean-env` reduces inherited environment variables; it is not an isolation boundary. On Linux, macOS, and the listed BSD Unix targets, commands run in a fresh process group: interruption sends a graceful termination signal and then force-kills the group after a grace period. Windows uses a kill-on-close Job Object to terminate assigned descendants. Assignment happens immediately after process creation, so descendants spawned before assignment may escape. Processes that deliberately break away are outside the guarantee. Processes that deliberately escape their process group are not guaranteed to be stopped. Do not run hostile code with the expectation that ChronosBox contains it.
 
-## 👤 Author
+## 👤 Creator and Maintainer
 
-**Salman Chrayti** — [@salmanchrayti](https://github.com/salmanchrayti)
+**Created and maintained by Salman Chrayti** — [@salmanchrayti](https://github.com/salmanchrayti).
 
 ## ⚖️ License
 
