@@ -1,7 +1,10 @@
-# Roadmap
+# ChronosBox Roadmap
 
-## v0.1.0 — reviewable filesystem transactions
+This roadmap separates completed prototype capabilities from proposed work. A checkbox is complete only after implementation, tests, and documentation are verified. A phase gate is not passed by an interface stub or a green build alone.
 
+## Existing baseline
+
+### v0.1.0 — reviewable filesystem transactions
 - [x] Go module and repository structure
 - [x] Independent staging copy (no hard links)
 - [x] Preserve symlinks; reject unsupported special files
@@ -13,22 +16,92 @@
 - [x] Command runner with explicit working directory and optional clean environment
 - [x] Unix process-group supervision with graceful then forced termination
 - [x] Windows Job Object supervision with kill-on-close (post-start assignment race documented)
-- [x] Durable crash-recovery journal (explicit recovery; not crash-atomic)
+- [x] Durable recovery journal (explicit recovery; not crash-atomic)
 - [x] End-to-end tests on Linux, macOS, and Windows
 
-## v0.2.0 — better review and performance
-
+### v0.2.0 — review and portable performance
 - [x] Unified text diffs (bounded UTF-8 text; binary/large-file fallback)
 - [x] Linux copy-on-write reflink acceleration when supported (portable byte-copy fallback)
-- [x] Root-level `.chronosignore` rules and bounded parallel hashing for large trees
-- [x] Preserve regular-file and directory permission bits and modification times; document unsupported metadata
+- [x] Root-level .chronosignore rules and bounded parallel hashing
+- [x] Preserve regular-file and directory permission bits and modification times
+- [x] Document unsupported metadata and platform limitations
 
-## v0.3.0 — operating-system enforcement
+## Phase 0 — foundation and audit
+- [ ] Verify the existing repository and tests on all supported CI platforms
+- [ ] Make gofmt a failing CI gate
+- [ ] Add race-detector coverage on supported CI runners
+- [ ] Establish and document the threat model
+- [ ] Document the actual isolation status per platform
+- [ ] Fix documentation defects found during the audit
+- [ ] Record reproducible performance baselines before storage redesign
 
-- [ ] Linux namespaces and mount isolation
-- [ ] macOS sandbox integration
-- [ ] Network policy
-- [ ] OS-enforced process, filesystem, and network containment
-- [ ] Structured JSON output for automation and agents
+**Gate G0:** formatting, tests, vet, and race checks pass; threat model and isolation status are reviewed; baseline measurements and unresolved limitations are recorded.
 
-A feature is not complete merely because its interface exists. It needs implementation, tests, and documented limitations.
+## Phase 1 — transaction engine and data model
+- [ ] Version transaction metadata and define stable transaction identifiers/timestamps
+- [ ] Define a deterministic manifest/index format
+- [ ] Specify journal states and recovery invariants before changing commit behavior
+- [ ] Add cooperative source/workspace locking with platform-specific tests
+- [ ] Add crash/failure injection around every durable commit transition
+- [ ] Define conflict detection and three-way merge behavior
+- [ ] Add stable JSON schemas and documented exit codes
+- [ ] Add a guided chronos try workflow only after the underlying API is stable
+
+**Gate G1:** recovery tests demonstrate the documented before/after guarantees across injected interruption points; cooperating transactions are serialized; schemas and exit codes are tested and versioned. Do not claim whole-tree crash atomicity unless the implementation provides it.
+
+## Phase 2 — Linux operating-system isolation
+- [ ] Prototype unprivileged namespace availability on target distributions and CI
+- [ ] Implement a re-exec sandbox bootstrap with explicit mount and PID isolation
+- [ ] Add filesystem restrictions (Landlock or a validated alternative)
+- [ ] Add seccomp policy only after syscall compatibility testing
+- [ ] Add network isolation and explicit policy semantics
+- [ ] Add resource limits and descendant lifecycle handling
+- [ ] Add chronos doctor capability diagnostics
+- [ ] Add --require-isolation fail-closed behavior
+- [ ] Add adversarial escape tests and record tested kernel/configuration matrix
+
+**Gate G2:** required isolation tests pass on the declared Linux matrix; unavailable controls cause pre-execution refusal when strong isolation is required; effective guarantees are reported honestly.
+
+## Phase 3 — storage backends and performance
+- [ ] Define a storage backend interface without changing transaction semantics
+- [ ] Benchmark current copy/reflink behavior on representative project sizes
+- [ ] Prototype overlayfs only where permissions and filesystem support are validated
+- [ ] Evaluate APFS clonefile and other platform-specific copy-on-write options
+- [ ] Add manifest-assisted change detection with safe invalidation rules
+- [ ] Optimize diff generation and add contextual hunks
+- [ ] Add three-way text merge for non-overlapping changes
+- [ ] Publish reproducible benchmarks and regression thresholds
+
+**Gate G3:** performance improvements are measured against the Phase 0 baseline; fallback behavior is tested; backend choice and limitations are observable. No claim of constant-time begin without measurements.
+
+## Phase 4 — platform support and agent integrations
+- [ ] Design and test macOS sandbox enforcement independently
+- [ ] Close the Windows process-assignment race or document a tested alternative
+- [ ] Design and test Windows filesystem/network/credential restrictions independently
+- [ ] Stabilize a public Go API before moving packages out of internal
+- [ ] Publish versioned JSON schemas and exit-code contract
+- [ ] Add an MCP server with explicit approval/policy gates for commit
+- [ ] Add a GitHub Action only after CLI and policy contracts stabilize
+
+**Gate G4:** each platform reports only guarantees its tests prove; public API compatibility is documented; MCP cannot commit without the configured approval mechanism.
+
+## Phase 5 — release engineering and 1.0 readiness
+- [ ] Pin GitHub Actions to reviewed immutable commit SHAs
+- [ ] Add dependency and vulnerability scanning with reviewed tooling versions
+- [ ] Produce checksums and signed release artifacts
+- [ ] Generate an SBOM for each release
+- [ ] Generate provenance and claim only the SLSA level actually achieved
+- [ ] Publish architecture, invariants, threat model, isolation, format, and performance docs
+- [ ] Define vulnerability response and disclosure timelines
+- [ ] Complete an independent security review and resolve critical findings
+
+**Gate G5:** release artifacts are verifiable; SBOM/provenance are published; critical security findings are closed; every security and performance claim has supporting evidence.
+
+## Non-goals unless separately approved
+- Defending against kernel or hypervisor compromise
+- Containing a host administrator/root adversary
+- Providing a general-purpose virtual machine or container runtime
+- Promising whole-tree crash atomicity across arbitrary filesystems without a proven mechanism
+- Adding automatic network allowlisting or secret forwarding by default
+
+A feature is complete only when its implementation, tests, platform behavior, and documented limitations agree.
