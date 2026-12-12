@@ -33,3 +33,14 @@ No command-runner behavior is changed by this probe. ChronosBox must continue to
 - `UNAVAILABLE`: the host, kernel configuration, container policy, or installed tooling prevented the operation.
 
 An unavailable result is not silently treated as a weaker isolation mode. Any future `--require-isolation` mode must refuse to launch the target command when required controls cannot be enforced.
+
+## Observed hosted-runner results
+
+The first CI probe on 2026-12-12 reported:
+
+| Runner image | Kernel | User namespace | User + mount | User + mount + PID |
+|---|---|---:|---:|---:|
+| Ubuntu 22.04.5 | 6.8.0-1073-azure | Available | Available | Available |
+| Ubuntu 24.04.5 | 7.0.0-1018-aws | Unavailable | Unavailable | Unavailable |
+
+Both probe jobs completed successfully. These are observations about the specific GitHub-hosted runner images and their policies on that date, not universal claims about Ubuntu releases. The difference is precisely why runtime capability detection is required; ChronosBox must not assume namespace support from the distribution name or kernel version alone.
