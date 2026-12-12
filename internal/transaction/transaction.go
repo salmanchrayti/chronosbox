@@ -265,6 +265,22 @@ func (tx *Transaction) Diff() ([]snapshot.Change, error) {
 // the baseline. Each filesystem operation is recoverable on an ordinary
 // returned error, but the whole-tree update is not crash-atomic.
 func (tx *Transaction) Commit() error {
+	return tx.commitWithHooks(nil)
+}
+
+// commitHooks expose durable transition boundaries to deterministic tests.
+// Hooks model abrupt process interruption: their errors deliberately bypass
+// ordinary in-process rollback and leave persistent artifacts for Recover.
+type commitHooks struct {
+	afterJournalCreate   func() error
+	afterBackupSync      func(int) error
+	afterOperationRecord func(int) error
+	afterSourceMutation  func(int) error
+	afterCommittedMarker func() error
+	afterMetadataSave    func() error
+}
+
+func (tx *Transaction) commitWithHooks(hooks *commitHooks) error {
 	if tx.Metadata.State != active {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
@@ -293,12 +309,17 @@ func (tx *Transaction) Commit() error {
 	if err != nil {
 		return fmt.Errorf("inspect staged changes: %w", err)
 	}
-	if err := applyChanges(tx.Metadata.Source, tx.Worktree, tx.Root, changes); err != nil {
+	if err := applyChangesWithHooks(tx.Metadata.Source, tx.Worktree, tx.Root, changes, hooks); err != nil {
 		return fmt.Errorf("commit failed (applied operations were rolled back where possible): %w", err)
 	}
 	tx.Metadata.State = committed
 	if err := tx.save(); err != nil {
 		return fmt.Errorf("changes were applied and journaled as committed, but transaction state could not be saved: %w", err)
+	}
+	if hooks != nil && hooks.afterMetadataSave != nil {
+		if err := hooks.afterMetadataSave(); err != nil {
+			return fmt.Errorf("simulated interruption after transaction metadata save: %w", err)
+		}
 	}
 	if err := cleanupJournal(tx.Root); err != nil {
 		return fmt.Errorf("transaction committed but recovery journal cleanup failed: %w", err)
@@ -340,12 +361,18 @@ type undo struct {
 }
 
 func applyChanges(source, staged, workspace string, changes []snapshot.Change) error {
-	return applyChangesWithHook(source, staged, workspace, changes, nil)
+	return applyChangesWithHooks(source, staged, workspace, changes, nil)
 }
 
-// applyChangesWithHook exposes a test-only interruption point after each
-// applied path. A non-nil hook error deliberately leaves the journal intact.
+// applyChangesWithHook preserves the original test seam for interruptions after
+// each source path has been changed.
 func applyChangesWithHook(source, staged, workspace string, changes []snapshot.Change, afterApply func(int) error) error {
+	return applyChangesWithHooks(source, staged, workspace, changes, &commitHooks{afterSourceMutation: afterApply})
+}
+
+// applyChangesWithHooks exposes persistence boundaries to deterministic tests.
+// Hook errors deliberately bypass ordinary rollback, as if the process stopped.
+func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.Change, hooks *commitHooks) error {
 	journalPath := filepath.Join(workspace, journalFile)
 	journal, err := os.OpenFile(journalPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
