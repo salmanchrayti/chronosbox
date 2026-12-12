@@ -88,7 +88,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 
 ## Release engineering and 1.0 readiness
 - [x] Pin GitHub Actions to reviewed immutable commit SHAs
-- [ ] Add dependency and vulnerability scanning with reviewed tooling versions
+- [x] Add dependency and vulnerability scanning with reviewed tooling versions ([dependency security checks](DEPENDENCY_SECURITY.md); govulncheck is pinned and Dependabot checks Go modules and Actions weekly)
 - [ ] Produce checksums and signed release artifacts
 - [ ] Generate an SBOM for each release
 - [ ] Generate provenance and claim only the SLSA level actually achieved
