@@ -50,12 +50,29 @@ func Begin(source, workspace string) (*Transaction, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve workspace: %w", err)
 	}
-	if pathsOverlap(src, root) {
-		return nil, fmt.Errorf("workspace and source must not contain one another")
+	sourceInfo, err := os.Lstat(src)
+	if err != nil {
+		return nil, fmt.Errorf("inspect source: %w", err)
+	}
+	if !sourceInfo.IsDir() || sourceInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("source must be a real directory")
+	}
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		if err == nil {
+			return nil, fmt.Errorf("workspace already exists: %s", root)
+		}
+		return nil, fmt.Errorf("inspect workspace: %w", err)
 	}
 	src, err = resourceIdentity(src)
 	if err != nil {
 		return nil, fmt.Errorf("resolve canonical source: %w", err)
+	}
+	root, err = resourceIdentity(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve canonical workspace: %w", err)
+	}
+	if pathsOverlap(src, root) {
+		return nil, fmt.Errorf("workspace and source must not contain one another")
 	}
 	locks, err := acquireTransactionLocks(src, root)
 	if err != nil {
