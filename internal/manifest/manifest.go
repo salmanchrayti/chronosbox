@@ -156,7 +156,7 @@ type wireManifest struct {
 	Version       *int         `json:"version"`
 	HashAlgorithm *string      `json:"hash_algorithm"`
 	Entries       *[]wireEntry `json:"entries"`
-	RootSHA256    *string       `json:"root_sha256"`
+	RootSHA256    *string      `json:"root_sha256"`
 }
 
 type wireEntry struct {
