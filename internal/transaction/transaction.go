@@ -23,8 +23,13 @@ const (
 )
 
 type Metadata struct {
-	Source string `json:"source"`
-	State  string `json:"state"`
+	Version     int        `json:"version"`
+	ID          string     `json:"id"`
+	Source      string     `json:"source"`
+	State       string     `json:"state"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	CommittedAt *time.Time `json:"committed_at,omitempty"`
 }
 
 type Transaction struct {
@@ -57,7 +62,13 @@ func Begin(source, workspace string) (*Transaction, error) {
 	worktree := filepath.Join(root, "worktree")
 	if err := snapshot.CopyTree(src, baseline); err != nil { return nil, fmt.Errorf("create baseline: %w", err) }
 	if err := snapshot.CopyTree(src, worktree); err != nil { return nil, fmt.Errorf("create worktree: %w", err) }
-	tx := &Transaction{Root: root, Metadata: Metadata{Source: src, State: active}, Baseline: baseline, Worktree: worktree}
+	id, err := newTransactionID()
+	if err != nil { return nil, fmt.Errorf("generate transaction ID: %w", err) }
+	now := time.Now().UTC()
+	tx := &Transaction{Root: root, Metadata: Metadata{
+		Version: metadataVersion, ID: id, Source: src, State: active,
+		CreatedAt: now, UpdatedAt: now,
+	}, Baseline: baseline, Worktree: worktree}
 	if err := tx.save(); err != nil { return nil, err }
 	ok = true
 	return tx, nil
@@ -74,10 +85,47 @@ func Open(workspace string) (*Transaction, error) {
 	var meta Metadata
 	if err := json.Unmarshal(data, &meta); err != nil { return nil, fmt.Errorf("decode transaction metadata: %w", err) }
 	if meta.Source == "" || (meta.State != active && meta.State != committed) { return nil, fmt.Errorf("invalid transaction metadata") }
-	return &Transaction{Root: root, Metadata: meta, Baseline: filepath.Join(root, "baseline"), Worktree: filepath.Join(root, "worktree")}, nil
+	if meta.Version > metadataVersion || meta.Version < 0 { return nil, fmt.Errorf("unsupported transaction metadata version %d", meta.Version) }
+	tx := &Transaction{Root: root, Metadata: meta, Baseline: filepath.Join(root, "baseline"), Worktree: filepath.Join(root, "worktree")}
+	if meta.Version == 0 {
+		// Legacy metadata did not record identity or timestamps. Use the metadata
+		// file's modification time as the best available creation-time estimate.
+		now := time.Now().UTC()
+		created := info.ModTime().UTC()
+		if created.IsZero() { created = now }
+		id, err := newTransactionID()
+		if err != nil { return nil, fmt.Errorf("migrate legacy transaction ID: %w", err) }
+		tx.Metadata.Version = metadataVersion
+		tx.Metadata.ID = id
+		tx.Metadata.CreatedAt = created
+		tx.Metadata.UpdatedAt = now
+		if tx.Metadata.State == committed {
+			committedAt := now
+			tx.Metadata.CommittedAt = &committedAt
+		}
+		if err := tx.save(); err != nil { return nil, fmt.Errorf("migrate legacy transaction metadata: %w", err) }
+	}
+	if err := validateMetadata(tx.Metadata); err != nil { return nil, err }
+	return tx, nil
 }
 
 func (tx *Transaction) save() error {
+	now := time.Now().UTC()
+	if tx.Metadata.Version == 0 {
+		tx.Metadata.Version = metadataVersion
+	}
+	if tx.Metadata.ID == "" {
+		id, err := newTransactionID()
+		if err != nil { return fmt.Errorf("generate transaction ID: %w", err) }
+		tx.Metadata.ID = id
+	}
+	if tx.Metadata.CreatedAt.IsZero() { tx.Metadata.CreatedAt = now }
+	tx.Metadata.UpdatedAt = now
+	if tx.Metadata.State == committed && tx.Metadata.CommittedAt == nil {
+		committedAt := now
+		tx.Metadata.CommittedAt = &committedAt
+	}
+	if err := validateMetadata(tx.Metadata); err != nil { return err }
 	data, err := json.MarshalIndent(tx.Metadata, "", "  ")
 	if err != nil { return err }
 	tmp := filepath.Join(tx.Root, stateFile+".tmp")
