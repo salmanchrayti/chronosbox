@@ -39,7 +39,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 
 ## Transaction engine and data model
 - [x] Version transaction metadata and define stable transaction identifiers/timestamps
-- [ ] Define a deterministic manifest/index format
+- [ ] Define a deterministic manifest/index format ([version 1 design](MANIFEST_FORMAT.md); implementation and validation remain pending)
 - [ ] Specify journal states and recovery invariants before changing commit behavior
 - [ ] Add cooperative source/workspace locking with platform-specific tests
 - [ ] Add crash/failure injection around every durable commit transition
