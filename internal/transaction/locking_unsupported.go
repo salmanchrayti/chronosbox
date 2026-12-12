@@ -2,15 +2,8 @@
 
 package transaction
 
-import (
-	"fmt"
-	"os"
-)
-
-type platformLock struct{}
+import "fmt"
 
 func acquireFileLock(string) (lockHandle, error) {
 	return nil, fmt.Errorf("cooperative transaction locks are not supported on this operating system")
 }
-
-func (l *platformLock) close() error { return nil }
