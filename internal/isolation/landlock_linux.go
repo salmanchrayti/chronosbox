@@ -43,16 +43,12 @@ const (
 	accessIoctlDev   uint64 = 1 << 15
 )
 
-type landlockRulesetAttr struct {
-	HandledAccessFS uint64
-}
-
+type landlockRulesetAttr struct{ HandledAccessFS uint64 }
 type landlockPathBeneathAttr struct {
 	AllowedAccess uint64
 	ParentFD      int32
 	Reserved      uint32
 }
-
 type openHow struct {
 	Flags   uint64
 	Mode    uint64
@@ -86,7 +82,6 @@ func RestrictToDirectory(root string) error {
 	if abi < 2 {
 		return fmt.Errorf("Landlock ABI %d lacks thread-synchronized restriction; ABI 2 or newer is required", abi)
 	}
-
 	root, err = filepath.Abs(root)
 	if err != nil {
 		return fmt.Errorf("resolve allowed directory: %w", err)
@@ -97,9 +92,7 @@ func RestrictToDirectory(root string) error {
 	}
 	defer syscall.Close(rootFD)
 
-	handled := uint64(accessExecute | accessWriteFile | accessReadFile | accessReadDir |
-		accessRemoveDir | accessRemoveFile | accessMakeChar | accessMakeDir |
-		accessMakeReg | accessMakeSock | accessMakeFIFO | accessMakeBlock | accessMakeSym)
+	handled := uint64(accessExecute | accessWriteFile | accessReadFile | accessReadDir | accessRemoveDir | accessRemoveFile | accessMakeChar | accessMakeDir | accessMakeReg | accessMakeSock | accessMakeFIFO | accessMakeBlock | accessMakeSym)
 	if abi >= 2 {
 		handled |= accessRefer
 	}
@@ -111,36 +104,19 @@ func RestrictToDirectory(root string) error {
 	}
 
 	rulesetAttr := landlockRulesetAttr{HandledAccessFS: handled}
-	rulesetFD, _, errno := syscall.Syscall(
-		landlockCreateRuleset,
-		uintptr(unsafe.Pointer(&rulesetAttr)),
-		unsafe.Sizeof(rulesetAttr),
-		0,
-	)
+	rulesetFD, _, errno := syscall.Syscall(landlockCreateRuleset, uintptr(unsafe.Pointer(&rulesetAttr)), unsafe.Sizeof(rulesetAttr), 0)
 	runtime.KeepAlive(&rulesetAttr)
 	if errno != 0 {
 		return fmt.Errorf("create Landlock ruleset: %w", errno)
 	}
 	defer syscall.Close(int(rulesetFD))
 
-	rule := landlockPathBeneathAttr{
-		AllowedAccess: handled,
-		ParentFD:      int32(rootFD),
-	}
-	_, _, errno = syscall.Syscall6(
-		landlockAddRule,
-		rulesetFD,
-		landlockPathBeneath,
-		uintptr(unsafe.Pointer(&rule)),
-		0,
-		0,
-		0,
-	)
+	rule := landlockPathBeneathAttr{AllowedAccess: handled, ParentFD: int32(rootFD)}
+	_, _, errno = syscall.Syscall6(landlockAddRule, rulesetFD, landlockPathBeneath, uintptr(unsafe.Pointer(&rule)), 0, 0, 0)
 	runtime.KeepAlive(&rule)
 	if errno != 0 {
 		return fmt.Errorf("add Landlock directory rule: %w", errno)
 	}
-
 	_, _, errno = syscall.Syscall6(syscall.SYS_PRCTL, prSetNoNewPrivs, 1, 0, 0, 0, 0)
 	if errno != 0 {
 		return fmt.Errorf("set no_new_privs: %w", errno)
@@ -157,19 +133,8 @@ func openDirectoryWithoutSymlinks(path string) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	how := openHow{
-		Flags:   uint64(oPath | syscall.O_CLOEXEC | syscall.O_DIRECTORY),
-		Resolve: resolveNoMagicLinks | resolveNoSymlinks,
-	}
-	fd, _, errno := syscall.Syscall6(
-		437, // openat2
-		^uintptr(99), // AT_FDCWD (-100)
-		uintptr(unsafe.Pointer(pathBytes)),
-		uintptr(unsafe.Pointer(&how)),
-		unsafe.Sizeof(how),
-		0,
-		0,
-	)
+	how := openHow{Flags: uint64(oPath | syscall.O_CLOEXEC | syscall.O_DIRECTORY), Resolve: resolveNoMagicLinks | resolveNoSymlinks}
+	fd, _, errno := syscall.Syscall6(437, ^uintptr(99), uintptr(unsafe.Pointer(pathBytes)), uintptr(unsafe.Pointer(&how)), unsafe.Sizeof(how), 0, 0) // openat2, AT_FDCWD (-100)
 	runtime.KeepAlive(pathBytes)
 	runtime.KeepAlive(&how)
 	if errno != 0 {
