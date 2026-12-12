@@ -8,7 +8,7 @@ ChronosBox now has an experimental Linux-only Landlock primitive in `internal/is
 
 `LandlockABI` queries the kernel directly; support is not inferred from the kernel release string. `RestrictToDirectory`:
 
-- requires Landlock ABI 2 or newer so restrictions can be synchronized across all existing Go runtime threads;
+- requires Landlock ABI 8 or newer because the kernel only introduced thread-synchronized restriction at ABI 8;
 - opens the allowlisted directory with `openat2` and rejects symlink and magic-link traversal in every path component;
 - handles the filesystem access rights supported by the detected ABI;
 - grants those rights only beneath the opened directory;
@@ -21,7 +21,7 @@ The API is irreversible for the calling process and must only run inside a dedic
 
 The focused test runs in a separate copy of the test executable. It verifies that writes inside the allowed directory succeed, while reads and writes outside it, writes through a symlink to an outside file, and parent-directory traversal writes are denied.
 
-CI executes the namespace and Landlock tests on Ubuntu 22.04 and 24.04. Kernels without the required Landlock ABI are reported as unsupported by the focused test; they must not be treated as isolated.
+CI executes the namespace and Landlock tests on Ubuntu 22.04 and 24.04. Kernels without ABI 8 are reported as unsupported by the focused test; they must not be treated as isolated. The current Ubuntu 22.04 runner does not support the required synchronization flag, so its Landlock enforcement test must skip rather than claim success; Ubuntu 24.04 exercises the enforcement path.
 
 ## Limitations
 
