@@ -11,6 +11,9 @@ type Report struct {
 	UserNamespace  string `json:"user_namespace,omitempty"`
 	MountNamespace string `json:"mount_namespace,omitempty"`
 	PIDNamespace   string `json:"pid_namespace,omitempty"`
+	ParentUserNS   string `json:"parent_user_namespace,omitempty"`
+	ParentMountNS  string `json:"parent_mount_namespace,omitempty"`
+	ParentPIDNS    string `json:"parent_pid_namespace,omitempty"`
 	Reason         string `json:"reason,omitempty"`
 	MountsPrivate  bool   `json:"mounts_private"`
 }
