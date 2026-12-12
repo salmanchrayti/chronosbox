@@ -38,7 +38,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 **Acceptance criteria:** formatting, tests, vet, and race checks pass; threat model and isolation status are reviewed; baseline measurements and unresolved limitations are recorded.
 
 ## Transaction engine and data model
-- [ ] Version transaction metadata and define stable transaction identifiers/timestamps
+- [x] Version transaction metadata and define stable transaction identifiers/timestamps
 - [ ] Define a deterministic manifest/index format
 - [ ] Specify journal states and recovery invariants before changing commit behavior
 - [ ] Add cooperative source/workspace locking with platform-specific tests
