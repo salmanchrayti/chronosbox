@@ -9,12 +9,12 @@ import (
 
 func TestPreviewConflictsClassifiesThreeTrees(t *testing.T) {
 	tests := []struct {
-		name          string
-		changeOurs    bool
-		changeTheirs  bool
-		oursValue     string
-		theirsValue   string
-		want          ConflictStatus
+		name         string
+		changeOurs   bool
+		changeTheirs bool
+		oursValue    string
+		theirsValue  string
+		want         ConflictStatus
 	}{
 		{
 			name: "ours only", changeOurs: true, oursValue: "ours",

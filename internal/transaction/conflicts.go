@@ -13,11 +13,11 @@ import (
 type ConflictStatus string
 
 const (
-	ConflictOursOnly     ConflictStatus = "ours_only"
-	ConflictTheirsOnly   ConflictStatus = "theirs_only"
-	ConflictIdentical    ConflictStatus = "identical"
-	ConflictConcurrent   ConflictStatus = "conflict"
-	ConflictStructural   ConflictStatus = "structural_conflict"
+	ConflictOursOnly   ConflictStatus = "ours_only"
+	ConflictTheirsOnly ConflictStatus = "theirs_only"
+	ConflictIdentical  ConflictStatus = "identical"
+	ConflictConcurrent ConflictStatus = "conflict"
+	ConflictStructural ConflictStatus = "structural_conflict"
 )
 
 // Conflict is one deterministic path-level preview result. RelatedPath is
