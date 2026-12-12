@@ -87,7 +87,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 **Acceptance criteria:** each platform reports only guarantees its tests prove; public API compatibility is documented; MCP cannot commit without the configured approval mechanism.
 
 ## Release engineering and 1.0 readiness
-- [ ] Pin GitHub Actions to reviewed immutable commit SHAs
+- [x] Pin GitHub Actions to reviewed immutable commit SHAs
 - [ ] Add dependency and vulnerability scanning with reviewed tooling versions
 - [ ] Produce checksums and signed release artifacts
 - [ ] Generate an SBOM for each release
