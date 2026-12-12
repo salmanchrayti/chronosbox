@@ -12,6 +12,48 @@ The benchmark suite currently measures:
 
 All benchmarks report allocations. Copy and transaction setup benchmarks also report throughput. The fixture is intentionally synthetic and small; it is a stable regression workload, not a claim that it represents every real repository.
 
+## Recorded CI measurements
+
+First recorded cross-platform run: GitHub Actions run [#136](https://github.com/salmanchrayti/chronosbox/actions/runs/48909899257), commit `594ccf3d62b4dd7ccadcf9e46b00e93602c501f2`, Go 1.22.12, three samples per benchmark.
+
+These are raw runner observations, not performance guarantees. Different runner hardware and filesystems make cross-platform numbers unsuitable for direct ranking.
+
+### Ubuntu
+
+- Runner image: `ubuntu-26.04` (Ubuntu 26.04.1)
+- Architecture: `linux/amd64`
+- CPU reported by Go: AMD EPYC 9V74 80-Core Processor
+
+| Benchmark | ns/op (three samples) | MB/s (three samples) | B/op (three samples) | allocs/op |
+|---|---:|---:|---:|---:|
+| BenchmarkCopyTree | 10,395,214; 10,466,562; 10,454,852 | 50.44; 50.09; 50.15 | 206,866; 207,178; 207,338 | 4,026 each |
+| BenchmarkDiff | 3,703,655; 3,703,504; 3,696,121 | — | 8,815,778; 8,815,613; 8,815,933 | 5,005 each |
+| BenchmarkBegin | 20,974,188; 21,124,563; 21,272,410 | 25.00; 24.82; 24.65 | 466,696; 467,775; 467,398 | 8,100; 8,101; 8,100 |
+
+### macOS
+
+- Runner image: `macos-26-arm64`
+- Architecture: `darwin/arm64`
+- Go version: `go1.22.12`
+
+| Benchmark | ns/op (three samples) | MB/s (three samples) | B/op (three samples) | allocs/op |
+|---|---:|---:|---:|---:|
+| BenchmarkCopyTree | 19,898,585; 19,771,119; 21,278,051 | 26.35; 26.52; 24.64 | 4,411,566; 4,411,518; 4,411,512 | 2,909 each |
+| BenchmarkDiff | 4,090,132; 4,135,614; 4,209,444 | — | 8,850,865; 8,850,756; 8,850,721 | 4,263; 4,262; 4,262 |
+| BenchmarkBegin | 41,044,480; 41,165,212; 41,634,676 | 12.77; 12.74; 12.59 | 8,864,665; 8,864,709; 8,860,558 | 5,883; 5,882; 5,883 |
+
+### Windows
+
+- Runner image: `windows-2025-vs2026`
+- Architecture: `windows/amd64`
+- Go version: `go1.22.12`
+
+| Benchmark | ns/op (three samples) | MB/s (three samples) | B/op (three samples) | allocs/op |
+|---|---:|---:|---:|---:|
+| BenchmarkCopyTree | 119,556,131; 104,644,212; 121,601,225 | 4.39; 5.01; 4.31 | 4,744,014; 4,744,881; 4,763,320 | 3,406; 3,406; 3,395 |
+| BenchmarkDiff | 11,145,349; 11,174,998; 11,266,094 | — | 9,179,732; 9,173,733; 9,181,542 | 5,011; 5,010; 5,010 |
+| BenchmarkBegin | 311,750,767; 267,413,433; 237,166,117 | 1.68; 1.96; 2.21 | 9,681,750; 9,702,541; 9,736,336 | 7,190; 7,205; 7,191 |
+
 ## Reproduction
 
 Use the repository's pinned Go toolchain version (currently Go 1.22.x):
