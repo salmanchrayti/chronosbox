@@ -55,6 +55,12 @@ func entryAfter(change pathChange, changed bool) *snapshot.Entry {
 	return change.before
 }
 
+func replacesDirectory(change pathChange, changed bool) bool {
+	return changed && change.before != nil &&
+		change.before.Kind == snapshot.Directory &&
+		(change.after == nil || change.after.Kind != snapshot.Directory)
+}
+
 // PreviewConflicts classifies staged and external changes against the
 // immutable transaction baseline. It is read-only and acquires the same
 // source/workspace locks as Commit so cooperating writers cannot change either
@@ -134,13 +140,10 @@ func (tx *Transaction) PreviewConflicts() ([]Conflict, error) {
 			}
 			ourParent, ourParentChanged := ours[ancestor]
 			theirParent, theirParentChanged := theirs[ancestor]
-			ourChild, ourChildChanged := ours[descendant]
-			theirChild, theirChildChanged := theirs[descendant]
-			_ = ourParent
-			_ = theirParent
-			_ = ourChild
-			_ = theirChild
-			if (ourParentChanged && theirChildChanged) || (theirParentChanged && ourChildChanged) {
+			_, ourChildChanged := ours[descendant]
+			_, theirChildChanged := theirs[descendant]
+			if (replacesDirectory(ourParent, ourParentChanged) && theirChildChanged) ||
+				(replacesDirectory(theirParent, theirParentChanged) && ourChildChanged) {
 				structural[ancestor] = struct{}{}
 				structural[descendant] = struct{}{}
 				structuralResults = append(structuralResults, Conflict{
