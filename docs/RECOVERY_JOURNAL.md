@@ -154,8 +154,9 @@ does not enforce a separately versioned journal schema. It ignores an
 unterminated final fragment, but does not provide checksums or sequence numbers
 for complete records. The writer flushes the journal file and regular backup
 files, but does not guarantee durable directory-entry updates on every
-platform. The transaction engine also lacks cooperative locking and exhaustive
-crash/failure injection at every persistence boundary.
+platform. The transaction engine now enforces cooperative OS advisory locks for the
+supported CI platforms. Exhaustive crash/failure injection at every persistence
+boundary remains outstanding.
 
 These gaps must be addressed and tested before strengthening the documented
 durability or atomicity guarantees. The next implementation work should add

@@ -50,9 +50,35 @@ func Begin(source, workspace string) (*Transaction, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve workspace: %w", err)
 	}
+	sourceInfo, err := os.Lstat(src)
+	if err != nil {
+		return nil, fmt.Errorf("inspect source: %w", err)
+	}
+	if !sourceInfo.IsDir() || sourceInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("source must be a real directory")
+	}
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		if err == nil {
+			return nil, fmt.Errorf("workspace already exists: %s", root)
+		}
+		return nil, fmt.Errorf("inspect workspace: %w", err)
+	}
+	src, err = resourceIdentity(src)
+	if err != nil {
+		return nil, fmt.Errorf("resolve canonical source: %w", err)
+	}
+	root, err = resourceIdentity(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve canonical workspace: %w", err)
+	}
 	if pathsOverlap(src, root) {
 		return nil, fmt.Errorf("workspace and source must not contain one another")
 	}
+	locks, err := acquireTransactionLocks(src, root)
+	if err != nil {
+		return nil, fmt.Errorf("acquire transaction locks: %w", err)
+	}
+	defer locks.Close()
 	info, err := os.Lstat(src)
 	if err != nil {
 		return nil, fmt.Errorf("inspect source: %w", err)
@@ -103,6 +129,31 @@ func Begin(source, workspace string) (*Transaction, error) {
 }
 
 func Open(workspace string) (*Transaction, error) {
+	root, err := filepath.Abs(workspace)
+	if err != nil {
+		return nil, err
+	}
+	lock, err := acquireResourceLock(root)
+	if err != nil {
+		return nil, fmt.Errorf("acquire workspace lock: %w", err)
+	}
+	defer lock.close()
+	return openUnlocked(workspace)
+}
+
+func (tx *Transaction) refreshLocked() error {
+	fresh, err := openUnlocked(tx.Root)
+	if err != nil {
+		return err
+	}
+	if fresh.Metadata.ID != tx.Metadata.ID || fresh.Metadata.Source != tx.Metadata.Source {
+		return fmt.Errorf("transaction identity changed while waiting for its lock")
+	}
+	tx.Metadata = fresh.Metadata
+	return nil
+}
+
+func openUnlocked(workspace string) (*Transaction, error) {
 	root, err := filepath.Abs(workspace)
 	if err != nil {
 		return nil, err
@@ -202,6 +253,11 @@ func (tx *Transaction) Diff() ([]snapshot.Change, error) {
 	if tx.Metadata.State != active {
 		return nil, fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
+	lock, err := acquireResourceLock(tx.Root)
+	if err != nil {
+		return nil, fmt.Errorf("acquire workspace lock: %w", err)
+	}
+	defer lock.close()
 	return snapshot.Diff(tx.Baseline, tx.Worktree)
 }
 
@@ -209,6 +265,17 @@ func (tx *Transaction) Diff() ([]snapshot.Change, error) {
 // the baseline. Each filesystem operation is recoverable on an ordinary
 // returned error, but the whole-tree update is not crash-atomic.
 func (tx *Transaction) Commit() error {
+	if tx.Metadata.State != active {
+		return fmt.Errorf("transaction is %s", tx.Metadata.State)
+	}
+	locks, err := acquireTransactionLocks(tx.Metadata.Source, tx.Root)
+	if err != nil {
+		return fmt.Errorf("acquire transaction locks: %w", err)
+	}
+	defer locks.Close()
+	if err := tx.refreshLocked(); err != nil {
+		return fmt.Errorf("refresh transaction after locking: %w", err)
+	}
 	if tx.Metadata.State != active {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
@@ -241,6 +308,17 @@ func (tx *Transaction) Commit() error {
 
 // Rollback discards the workspace. It never modifies the source tree.
 func (tx *Transaction) Rollback() error {
+	if tx.Metadata.State != active {
+		return fmt.Errorf("transaction is %s", tx.Metadata.State)
+	}
+	locks, err := acquireTransactionLocks(tx.Metadata.Source, tx.Root)
+	if err != nil {
+		return fmt.Errorf("acquire transaction locks: %w", err)
+	}
+	defer locks.Close()
+	if err := tx.refreshLocked(); err != nil {
+		return fmt.Errorf("refresh transaction after locking: %w", err)
+	}
 	if tx.Metadata.State != active {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
@@ -585,6 +663,11 @@ func (tx *Transaction) Run(ctx context.Context, command []string, cleanEnv bool)
 	if tx.Metadata.State != active {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
+	lock, err := acquireResourceLock(tx.Root)
+	if err != nil {
+		return fmt.Errorf("acquire workspace lock: %w", err)
+	}
+	defer lock.close()
 	if len(command) == 0 || strings.TrimSpace(command[0]) == "" {
 		return fmt.Errorf("a command is required")
 	}

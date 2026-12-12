@@ -2,7 +2,7 @@
 
 ## Status
 
-This document defines the locking contract to implement and test. It does not claim that the current transaction engine enforces these locks. Until the implementation is merged, concurrent ChronosBox processes must not commit or recover transactions against the same source tree.
+The transaction engine now acquires operating-system advisory locks in the order described below for `Begin`, `Commit`, `Recover`, and `Rollback`. This implementation is under cross-platform CI validation; do not infer stronger filesystem or crash guarantees than those stated here.
 
 ## Goals
 
@@ -21,7 +21,7 @@ Two independent resources need coordination:
 
 A transaction operation that needs both locks must acquire them in a single global order: source lock first, workspace lock second. No code path may acquire them in the reverse order. This prevents deadlocks between cooperating processes.
 
-Read-only inspection may remain unlocked only when it does not read files that can be concurrently replaced in a way that would produce an unsafe decision. Before exposing such a command as race-safe, its consistency behavior must be documented and tested.
+Workspace-only operations such as `Open`, `Diff`, and `Run` acquire the workspace lock. Operations that need both resources acquire source first, then workspace.
 
 ## Lock identity and location
 
@@ -33,19 +33,20 @@ A lock file's existence or contents must never be interpreted as proof that a lo
 
 ## Platform behavior
 
-Use native process-lifetime advisory locking on each supported platform. The lock must be released by the operating system when the owning process exits. The implementation must document whether locks are advisory and identify the filesystem types on which the guarantees are tested.
+Linux, macOS, and the BSD Unix targets use `flock`; Windows uses `LockFileEx`. The lock handle remains open for the operation and is released on normal close or by the operating system when the owning process exits. These are advisory locks. The CI matrix validates Linux, macOS, and Windows; other operating systems fail closed unless a backend is added. Network filesystems and unusual mount configurations remain unsupported.
 
 If a platform or filesystem cannot provide the required semantics, operations that require locking must return a clear error rather than silently falling back to an existence-only lock file.
 
 ## Required integration points
 
-- Begin: hold the source lock while creating baseline and worktree copies.
+- Begin: hold source then workspace locks while creating baseline and worktree copies.
+- Open, Diff, Run: hold the workspace lock while reading metadata, comparing trees, or running a command that may modify the worktree.
 - Commit: acquire source then workspace locks before checking the journal or source conflicts; hold both through source application, committed metadata, and journal cleanup.
 - Recover: acquire source then workspace locks before reading recovery records; hold both through restoration/finalization and cleanup.
 - Rollback: acquire the same locks before recovery checks and workspace removal. The lock location must remain valid even as the workspace is removed.
 - Any future command that mutates source or workspace state must follow the same lock order and contract.
 
-The implementation must avoid nested acquisition when one public operation calls another. Prefer internal helpers that explicitly accept an already-held lock set, or make lock acquisition re-entrant only within one process with a documented, tested mechanism. Do not rely on accidental re-entrancy of OS locks.
+The implementation avoids nested acquisition: `Rollback` calls the internal recovery helper while retaining its existing lock set. `Recover` acquires both locks before re-reading metadata and processing the journal.
 
 ## Required tests
 
