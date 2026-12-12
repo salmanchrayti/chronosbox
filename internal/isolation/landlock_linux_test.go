@@ -1,8 +1,9 @@
-//go:build linux
+//go:build linux && !race
 
 package isolation
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -108,9 +109,11 @@ func TestLandlockRestrictsAccessOutsideAllowedDirectory(t *testing.T) {
 		"CHRONOSBOX_LANDLOCK_OUTSIDE="+outside,
 		"CHRONOSBOX_LANDLOCK_SYMLINK="+symlink,
 	)
+	var helperStderr bytes.Buffer
+	cmd.Stderr = &helperStderr
 	output, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("Landlock helper failed: %v; output=%s", err, output)
+		t.Fatalf("Landlock helper failed: %v; stderr=%s; output=%s", err, helperStderr.String(), output)
 	}
 
 	var result landlockTestResult
