@@ -67,7 +67,7 @@ func resourceIdentity(path string) (string, error) {
 	return abs, nil
 }
 
-func acquireTransactionLocks(source, workspace string) (*heldLocks, error) {
+func acquireResourceLock(resource string) (lockHandle, error) {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return nil, fmt.Errorf("locate lock storage: %w", err)
@@ -79,27 +79,27 @@ func acquireTransactionLocks(source, workspace string) (*heldLocks, error) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("secure lock storage: %w", err)
 	}
+	identity, err := resourceIdentity(resource)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(identity))
+	lock, err := acquireFileLock(filepath.Join(dir, fmt.Sprintf("%x.lock", sum)))
+	if err != nil {
+		return nil, fmt.Errorf("lock %s: %w", resource, err)
+	}
+	return lock, nil
+}
 
+func acquireTransactionLocks(source, workspace string) (*heldLocks, error) {
 	held := &heldLocks{}
-	acquire := func(resource string) error {
-		identity, err := resourceIdentity(resource)
+	for _, resource := range []string{source, workspace} {
+		lock, err := acquireResourceLock(resource)
 		if err != nil {
-			return err
+			_ = held.Close()
+			return nil, err
 		}
-		sum := sha256.Sum256([]byte(identity))
-		file, err := acquireFileLock(filepath.Join(dir, fmt.Sprintf("%x.lock", sum)))
-		if err != nil {
-			return fmt.Errorf("lock %s: %w", resource, err)
-		}
-		held.files = append(held.files, file)
-		return nil
-	}
-	if err := acquire(source); err != nil {
-		return nil, err
-	}
-	if err := acquire(workspace); err != nil {
-		_ = held.Close()
-		return nil, err
+		held.files = append(held.files, lock)
 	}
 	return held, nil
 }
