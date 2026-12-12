@@ -294,10 +294,10 @@ func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
 
 func TestCommitFailureInjectionAcrossDurableBoundaries(t *testing.T) {
 	tests := []struct {
-		name       string
-		hooks      func(error) *commitHooks
-		want       string
-		wantState  string
+		name      string
+		hooks     func(error) *commitHooks
+		want      string
+		wantState string
 	}{
 		{
 			name: "after journal creation",
