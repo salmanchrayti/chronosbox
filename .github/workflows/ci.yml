@@ -23,13 +23,6 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
-      - name: Export gofmt-normalized transaction source
-        if: runner.os == 'Linux'
-        run: |
-          gofmt -w internal/transaction/transaction.go
-          printf 'FORMATTED_SOURCE_B64='
-          base64 -w0 internal/transaction/transaction.go
-          printf '\\n'
       - name: Check Go formatting
         shell: bash
         # Git for Windows may convert LF files to CRLF; restore index bytes before gofmt.
