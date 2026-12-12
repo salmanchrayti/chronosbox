@@ -80,8 +80,8 @@ func TestLandlockRestrictsAccessOutsideAllowedDirectory(t *testing.T) {
 	if err != nil {
 		t.Skipf("Landlock unavailable: %v", err)
 	}
-	if abi < 2 {
-		t.Skipf("Landlock ABI %d does not support thread synchronization", abi)
+	if abi < 8 {
+		t.Skipf("Landlock ABI %d does not support thread-synchronized enforcement; ABI 8 is required", abi)
 	}
 
 	base := t.TempDir()
