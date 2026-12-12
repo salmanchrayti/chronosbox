@@ -290,3 +290,142 @@ func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
 		if !got.ModTime().Equal(want.ModTime()) { t.Errorf("%s modtime = %s, want %s", pair[1], got.ModTime(), want.ModTime()) }
 	}
 }
+
+
+func TestCommitFailureInjectionAcrossDurableBoundaries(t *testing.T) {
+	tests := []struct {
+		name       string
+		hooks      func(error) *commitHooks
+		want       string
+		wantState  string
+	}{
+		{
+			name: "after journal creation",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterJournalCreate: func() error { return stop }}
+			},
+			want: "before", wantState: active,
+		},
+		{
+			name: "after backup sync before operation record",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterBackupSync: func(int) error { return stop }}
+			},
+			want: "before", wantState: active,
+		},
+		{
+			name: "after operation record before source mutation",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterOperationRecord: func(int) error { return stop }}
+			},
+			want: "before", wantState: active,
+		},
+		{
+			name: "after source mutation before commit marker",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterSourceMutation: func(int) error { return stop }}
+			},
+			want: "before", wantState: active,
+		},
+		{
+			name: "after committed marker before metadata save",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterCommittedMarker: func() error { return stop }}
+			},
+			want: "after", wantState: committed,
+		},
+		{
+			name: "after metadata save before cleanup",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterMetadataSave: func() error { return stop }}
+			},
+			want: "after", wantState: committed,
+		},
+		{
+			name: "after backup cleanup before journal removal",
+			hooks: func(stop error) *commitHooks {
+				return &commitHooks{afterBackupCleanup: func() error { return stop }}
+			},
+			want: "after", wantState: committed,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
+			if err := os.Mkdir(source, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, source, "file.txt", "before")
+			tx, err := Begin(source, workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, tx.Worktree, "file.txt", "after")
+
+			interrupted := errors.New("simulated abrupt process interruption")
+			if err := tx.commitWithHooks(test.hooks(interrupted)); !errors.Is(err, interrupted) {
+				t.Fatalf("commit error = %v, want interruption", err)
+			}
+			if !hasJournal(workspace) {
+				t.Fatal("interruption did not preserve recovery journal")
+			}
+			if err := Recover(workspace); err != nil {
+				t.Fatalf("recovery after interruption: %v", err)
+			}
+			got, err := os.ReadFile(filepath.Join(source, "file.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != test.want {
+				t.Fatalf("source content = %q, want %q", got, test.want)
+			}
+			opened, err := Open(workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if opened.Metadata.State != test.wantState {
+				t.Fatalf("transaction state = %q, want %q", opened.Metadata.State, test.wantState)
+			}
+			if hasJournal(workspace) {
+				t.Fatal("recovery journal remains after successful recovery")
+			}
+			if _, err := os.Stat(filepath.Join(workspace, backupDir)); !os.IsNotExist(err) {
+				t.Fatalf("backup directory remains after successful recovery: %v", err)
+			}
+		})
+	}
+}
+
+func TestCleanupJournalPreservesDecisionRecordUntilBackupsRemoved(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, backupDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, journalFile), []byte("{\"type\":\"committed\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop := errors.New("interrupted between backup and journal cleanup")
+	err := cleanupJournalWithHook(root, func() error {
+		if !hasJournal(root) {
+			t.Fatal("journal was removed before backup cleanup completed")
+		}
+		if _, statErr := os.Stat(filepath.Join(root, backupDir)); !os.IsNotExist(statErr) {
+			t.Fatalf("backup directory still exists at cleanup boundary: %v", statErr)
+		}
+		return stop
+	})
+	if !errors.Is(err, stop) {
+		t.Fatalf("cleanup error = %v, want interruption", err)
+	}
+	if !hasJournal(root) {
+		t.Fatal("journal evidence was lost at cleanup interruption")
+	}
+	if err := cleanupJournal(root); err != nil {
+		t.Fatal(err)
+	}
+	if hasJournal(root) {
+		t.Fatal("journal was not removed after cleanup retry")
+	}
+}
