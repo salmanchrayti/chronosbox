@@ -26,11 +26,28 @@ func resourceIdentity(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil { return "", err }
 	real, err := filepath.EvalSymlinks(abs)
-	if err == nil { abs = real } else if os.IsNotExist(err) {
-		parent, parentErr := filepath.EvalSymlinks(filepath.Dir(abs))
-		if parentErr != nil { return "", fmt.Errorf("canonicalize lock resource parent: %w", parentErr) }
-		abs = filepath.Join(parent, filepath.Base(abs))
-	} else { return "", fmt.Errorf("canonicalize lock resource: %w", err) }
+	if err == nil {
+		abs = real
+	} else if os.IsNotExist(err) {
+		// Resolve the nearest existing ancestor, then append the missing path
+		// components. This also supports workspaces with new parent directories.
+		cursor := abs
+		var suffix []string
+		for {
+			parent := filepath.Dir(cursor)
+			if parent == cursor { return "", fmt.Errorf("cannot canonicalize lock resource %q", path) }
+			suffix = append([]string{filepath.Base(cursor)}, suffix...)
+			cursor = parent
+			resolved, resolveErr := filepath.EvalSymlinks(cursor)
+			if resolveErr == nil {
+				abs = filepath.Join(append([]string{resolved}, suffix...)...)
+				break
+			}
+			if !os.IsNotExist(resolveErr) { return "", fmt.Errorf("canonicalize lock resource parent: %w", resolveErr) }
+		}
+	} else {
+		return "", fmt.Errorf("canonicalize lock resource: %w", err)
+	}
 	abs = filepath.Clean(abs)
 	if runtime.GOOS == "windows" { abs = strings.ToLower(abs) }
 	return abs, nil
