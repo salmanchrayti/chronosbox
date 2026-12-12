@@ -51,7 +51,7 @@ chronos begin --source . --workspace ../my-project.chronos-tx
 ChronosBox creates:
 - `baseline/` — the source snapshot used for conflict detection.
 - `worktree/` — the independent copy you edit or run trusted commands in.
-- `transaction.json` — versioned transaction metadata, including a stable ID, source, lifecycle state, and UTC lifecycle timestamps.
+- `transaction.json` — versioned transaction metadata, including a stable ID, source, lifecycle state, and UTC lifecycle timestamps. See [the metadata format](docs/TRANSACTION_FORMAT.md).
 
 Review staged changes:
 
