@@ -35,8 +35,8 @@ func TestCommitAppliesAddedModifiedDeleted(t *testing.T) {
 	write(t, source, "remove.txt", "remove")
 	tx, err := Begin(source, workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "edit.txt", "after")
 	write(t, tx.Worktree, "nested/new.txt", "added")
 	if err := os.Remove(filepath.Join(tx.Worktree, "remove.txt")); err != nil {
@@ -47,15 +47,15 @@ func TestCommitAppliesAddedModifiedDeleted(t *testing.T) {
 	}
 	got, err := os.ReadFile(filepath.Join(source, "edit.txt"))
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	if string(got) != "after" {
 		t.Fatalf("edit = %q", got)
 	}
 	got, err = os.ReadFile(filepath.Join(source, "nested", "new.txt"))
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	if string(got) != "added" {
 		t.Fatalf("added = %q", got)
 	}
@@ -73,8 +73,8 @@ func TestCommitRefusesSourceConflict(t *testing.T) {
 	write(t, source, "file.txt", "baseline")
 	tx, err := Begin(source, workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "file.txt", "staged")
 	write(t, source, "file.txt", "external change")
 	if err := tx.Commit(); err == nil {
@@ -82,8 +82,8 @@ func TestCommitRefusesSourceConflict(t *testing.T) {
 	}
 	got, err := os.ReadFile(filepath.Join(source, "file.txt"))
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	if string(got) != "external change" {
 		t.Fatalf("source was overwritten: %q", got)
 	}
@@ -98,8 +98,8 @@ func TestRollbackDiscardsWorkspaceOnly(t *testing.T) {
 	write(t, source, "file.txt", "original")
 	tx, err := Begin(source, workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "file.txt", "staged")
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
@@ -109,8 +109,8 @@ func TestRollbackDiscardsWorkspaceOnly(t *testing.T) {
 	}
 	got, err := os.ReadFile(filepath.Join(source, "file.txt"))
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	if string(got) != "original" {
 		t.Fatalf("source changed: %q", got)
 	}
@@ -136,8 +136,8 @@ func TestCommitProtectsNestedGitDirectory(t *testing.T) {
 	write(t, source, "nested/.git/config", "keep")
 	tx, err := Begin(source, workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	if err := os.RemoveAll(filepath.Join(tx.Worktree, "nested")); err != nil {
 		t.Fatal(err)
 	}
@@ -157,17 +157,17 @@ func TestOpenAndDiffTransaction(t *testing.T) {
 	}
 	tx, err := Begin(source, workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "new.txt", "staged")
 	opened, err := Open(workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	changes, err := opened.Diff()
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	if len(changes) != 1 || changes[0].Path != "new.txt" {
 		t.Fatalf("unexpected transaction diff: %#v", changes)
 	}
@@ -417,8 +417,8 @@ func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
 	write(t, source, "nested/file.txt", "before")
 	tx, err := Begin(source, workspace)
 	if err != nil {
-	t.Fatal(err)
-}
+		t.Fatal(err)
+	}
 	fileStamp := time.Date(2022, 3, 4, 5, 6, 7, 0, time.UTC)
 	dirStamp := fileStamp.Add(3 * time.Hour)
 	stagedFile := filepath.Join(tx.Worktree, "nested", "file.txt")
