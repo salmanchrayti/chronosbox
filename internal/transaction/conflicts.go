@@ -48,11 +48,11 @@ func sameEntry(a, b *snapshot.Entry) bool {
 	return *a == *b
 }
 
-func entryAfter(change pathChange, changed bool) *snapshot.Entry {
+func entryAfter(change pathChange, changed bool, baseline *snapshot.Entry) *snapshot.Entry {
 	if changed {
 		return change.after
 	}
-	return change.before
+	return baseline
 }
 
 func replacesDirectory(change pathChange, changed bool) bool {
@@ -113,8 +113,8 @@ func (tx *Transaction) PreviewConflicts() ([]Conflict, error) {
 		} else {
 			base = theirChange.before
 		}
-		ourAfter := entryAfter(ourChange, ourChanged)
-		theirAfter := entryAfter(theirChange, theirChanged)
+		ourAfter := entryAfter(ourChange, ourChanged, base)
+		theirAfter := entryAfter(theirChange, theirChanged, base)
 
 		switch {
 		case sameEntry(ourAfter, base):
