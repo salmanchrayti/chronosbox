@@ -29,7 +29,7 @@ The prototype must prove that absolute-path access, parent traversal, and symlin
 
 ## Capability detection
 
-Namespace availability is tested at runtime, not inferred from the distribution name or kernel version. Landlock ABI is queried with the kernel version operation and the required ABI level is checked explicitly. The current prototype requires ABI 2 or newer for thread-synchronized enforcement and uses openat2 with symlink resolution disabled for the allowlisted directory. A capability probe is diagnostic; only successful installation of the actual restrictions counts as enforcement.
+Namespace availability is tested at runtime, not inferred from the distribution name or kernel version. Landlock ABI is queried with the kernel version operation and the required ABI level is checked explicitly. The current prototype requires ABI 8 or newer for thread-synchronized enforcement and uses openat2 with symlink resolution disabled for the allowlisted directory. A capability probe is diagnostic; only successful installation of the actual restrictions counts as enforcement.
 
 The hosted-runner probe documented in LINUX_ISOLATION_PROBE.md shows that namespace availability differs between runner images. Therefore a host without required capabilities must fail before the target command starts.
 
