@@ -278,6 +278,7 @@ type commitHooks struct {
 	afterSourceMutation  func(int) error
 	afterCommittedMarker func() error
 	afterMetadataSave    func() error
+	afterBackupCleanup  func() error
 }
 
 func (tx *Transaction) commitWithHooks(hooks *commitHooks) error {
@@ -321,7 +322,12 @@ func (tx *Transaction) commitWithHooks(hooks *commitHooks) error {
 			return fmt.Errorf("simulated interruption after transaction metadata save: %w", err)
 		}
 	}
-	if err := cleanupJournal(tx.Root); err != nil {
+	if err := cleanupJournalWithHook(tx.Root, func() error {
+		if hooks != nil && hooks.afterBackupCleanup != nil {
+			return hooks.afterBackupCleanup()
+		}
+		return nil
+	}); err != nil {
 		return fmt.Errorf("transaction committed but recovery journal cleanup failed: %w", err)
 	}
 	return nil
