@@ -54,7 +54,8 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Prototype unprivileged namespace availability on Ubuntu 22.04 and 24.04 CI runners ([probe and observed results](LINUX_ISOLATION_PROBE.md); support differs by hosted-runner policy)
 - [x] Add a non-executing re-exec namespace bootstrap experiment with UID/GID mappings and private mount propagation ([prototype and limits](LINUX_NAMESPACE_BOOTSTRAP.md))
 - [ ] Implement a re-exec sandbox bootstrap with explicit mount and PID isolation ([design and test gates](LINUX_SANDBOX_DESIGN.md))
-- [ ] Add filesystem restrictions (Landlock or a validated alternative)
+- [x] Prototype a thread-synchronized Landlock directory policy with symlink-resistant path opening and adversarial path tests ([prototype and limitations](LINUX_LANDLOCK_PROTOTYPE.md))
+- [ ] Integrate filesystem restrictions into the isolated launcher with a minimal read-only runtime view
 - [ ] Add seccomp policy only after syscall compatibility testing
 - [ ] Add network isolation and explicit policy semantics
 - [ ] Add resource limits and descendant lifecycle handling
