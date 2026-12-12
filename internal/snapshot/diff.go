@@ -34,13 +34,13 @@ const (
 // Entry is a stable, path-relative description of one filesystem object.
 // Hash is populated for regular files; symlink targets are recorded separately.
 type Entry struct {
-	Path       string     `json:"path"`
-	Kind       EntryKind  `json:"kind"`
+	Path       string      `json:"path"`
+	Kind       EntryKind   `json:"kind"`
 	Mode       fs.FileMode `json:"mode"`
 	ModTime    int64       `json:"mod_time_unix_nano,omitempty"`
 	Size       int64       `json:"size,omitempty"`
-	SHA256     string     `json:"sha256,omitempty"`
-	LinkTarget string     `json:"link_target,omitempty"`
+	SHA256     string      `json:"sha256,omitempty"`
+	LinkTarget string      `json:"link_target,omitempty"`
 }
 
 // Change describes the transition from a before tree to an after tree.
