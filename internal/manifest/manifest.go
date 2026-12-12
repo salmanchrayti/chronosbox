@@ -286,7 +286,7 @@ func validPath(name string) bool {
 			return false
 		}
 	}
-	return uint64(len([]byte(name))) <= math.MaxUint32
+	return uint64(len([]byte(name))) <= uint64(^uint32(0))
 }
 
 func validDigest(value string) bool {
@@ -315,7 +315,7 @@ func digestEntries(entries []Entry) (string, error) {
 
 	for _, entry := range ordered {
 		pathBytes := []byte(entry.Path)
-		if uint64(len(pathBytes)) > math.MaxUint32 {
+		if uint64(len(pathBytes)) > uint64(^uint32(0)) {
 			return "", fmt.Errorf("path %q is too long", entry.Path)
 		}
 		writeU32(uint32(len(pathBytes)))
@@ -347,7 +347,7 @@ func digestEntries(entries []Entry) (string, error) {
 			writeI64(*entry.ModTimeUnixNano)
 		case kindSymlink:
 			target := []byte(entry.LinkTarget)
-			if uint64(len(target)) > math.MaxUint32 {
+			if uint64(len(target)) > uint64(^uint32(0)) {
 				return "", fmt.Errorf("symlink target at %q is too long", entry.Path)
 			}
 			writeU32(uint32(len(target)))
