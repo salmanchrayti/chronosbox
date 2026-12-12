@@ -79,8 +79,8 @@ func RestrictToDirectory(root string) error {
 	if err != nil {
 		return err
 	}
-	if abi < 2 {
-		return fmt.Errorf("Landlock ABI %d lacks thread-synchronized restriction; ABI 2 or newer is required", abi)
+	if abi < 8 {
+		return fmt.Errorf("Landlock ABI %d lacks thread-synchronized restriction; ABI 8 or newer is required", abi)
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
