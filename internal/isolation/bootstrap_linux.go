@@ -5,6 +5,7 @@
 package isolation
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -59,6 +60,8 @@ func Probe(ctx context.Context) Report {
 	}
 	cmd := exec.CommandContext(ctx, executable)
 	cmd.Env = append(os.Environ(), helperEnvironment+"=1")
+	var helperStderr bytes.Buffer
+	cmd.Stderr = &helperStderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
@@ -67,7 +70,10 @@ func Probe(ctx context.Context) Report {
 	}
 	output, err := cmd.Output()
 	if err != nil {
-		reason := strings.TrimSpace(string(output))
+		reason := strings.TrimSpace(helperStderr.String())
+		if reason == "" {
+			reason = strings.TrimSpace(string(output))
+		}
 		if reason == "" {
 			reason = err.Error()
 		}
