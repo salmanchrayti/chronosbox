@@ -12,7 +12,7 @@ This document describes the current prototype and the security properties requir
 ## Adversaries and failure scenarios
 - A buggy command that writes to an absolute path or traverses outside the worktree.
 - A malicious build script or dependency install hook.
-- An automated agent manipulated into running destructive commands or attempting to disclose credentials.
+- A compromised automation tool that runs destructive commands or attempts to disclose credentials.
 - A command that spawns background descendants, consumes excessive resources, or attempts to bypass process supervision.
 - Unexpected process termination during commit or recovery.
 
