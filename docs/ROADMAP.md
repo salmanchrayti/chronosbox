@@ -45,7 +45,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Add deterministic process-interruption tests at journal creation, backup flush, operation-record flush, source mutation, committed marker, metadata save, and cleanup boundaries
 - [x] Specify conflict classification and three-way merge policy ([design and implementation contract](CONFLICTS_AND_MERGE.md); implementation remains pending)
 - [x] Implement read-only three-tree conflict preview with structural-conflict detection and tests
-- [ ] Add stable JSON schemas and documented exit codes
+- [x] Add stable JSON schemas and documented exit codes ([CLI contract](CLI_CONTRACT.md); Draft 2020-12 schemas and CLI exit-status tests)
 - [ ] Add a guided chronos try workflow only after the underlying API is stable
 
 **Acceptance criteria:** recovery tests demonstrate the documented before/after guarantees across injected interruption points; cooperating transactions are serialized; schemas and exit codes are tested and versioned. Do not claim whole-tree crash atomicity unless the implementation provides it.
@@ -80,7 +80,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Close the Windows process-assignment race or document a tested alternative
 - [ ] Design and test Windows filesystem/network/credential restrictions independently
 - [ ] Stabilize a public Go API before moving packages out of internal
-- [ ] Publish versioned JSON schemas and exit-code contract
+- [x] Publish versioned JSON schemas and exit-code contract ([CLI contract](CLI_CONTRACT.md))
 - [ ] Add an MCP server with explicit approval/policy gates for commit
 - [ ] Add a GitHub Action only after CLI and policy contracts stabilize
 

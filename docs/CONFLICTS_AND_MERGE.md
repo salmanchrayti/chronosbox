@@ -103,9 +103,12 @@ already identical, automatically mergeable, or conflicting. A future merge
 operation must require explicit user invocation; it must never silently
 rewrite the worktree or source during ordinary `commit`.
 
-Machine-readable conflict output and stable exit codes must be specified
-alongside the CLI JSON schema work. Error messages are for humans and must
-not be treated as a machine interface.
+The JSON representation returned by `transaction.PreviewConflicts()` is
+specified by [conflict-preview-v1.schema.json](../schemas/conflict-preview-v1.schema.json).
+The stable CLI exit statuses and all published JSON contracts are documented
+in [CLI_CONTRACT.md](CLI_CONTRACT.md). The preview remains a Go API only; no
+CLI preview command or machine-readable conflict command is implied. Error
+messages are for humans and must not be treated as a machine interface.
 
 ## Required tests before implementation is considered complete
 

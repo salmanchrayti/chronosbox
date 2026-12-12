@@ -133,6 +133,10 @@ Rules are applied in order; the last matching rule wins. Supported syntax is bla
 
 For large trees, regular-file hashes are computed with a bounded worker pool (up to eight workers), rather than opening a goroutine for every file. Paths and final changes remain deterministically sorted.
 
+## 📄 Machine-readable contracts
+
+Versioned JSON schemas and the stable CLI exit-status contract are documented in [docs/CLI_CONTRACT.md](docs/CLI_CONTRACT.md).
+
 ## 🧪 Development
 
 Requirements: Go 1.22 or newer.
