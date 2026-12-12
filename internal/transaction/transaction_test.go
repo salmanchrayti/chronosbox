@@ -94,7 +94,6 @@ func TestOpenAndDiffTransaction(t *testing.T) {
 	if len(changes) != 1 || changes[0].Path != "new.txt" { t.Fatalf("unexpected transaction diff: %#v", changes) }
 }
 
-
 func TestCommandRunnerHelper(t *testing.T) {
 	if os.Getenv("CHRONOSBOX_TEST_HELPER") != "1" {
 		return
@@ -166,7 +165,6 @@ func TestRunRejectsMissingCommand(t *testing.T) {
 	}
 }
 
-
 func TestCommandRunnerSleepHelper(t *testing.T) {
 	if os.Getenv("CHRONOSBOX_TEST_SLEEP") == "1" {
 		time.Sleep(30 * time.Second)
@@ -196,7 +194,6 @@ func TestRunCancellationStopsChild(t *testing.T) {
 		t.Fatal("command did not stop after cancellation")
 	}
 }
-
 
 func TestRecoverRollsBackInterruptedCommit(t *testing.T) {
 	root := t.TempDir()
@@ -270,7 +267,6 @@ func TestRollbackRecoversPendingCommitBeforeDiscard(t *testing.T) {
 	if _, err := os.Lstat(workspace); !os.IsNotExist(err) { t.Fatalf("workspace still exists: %v", err) }
 }
 
-
 func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
@@ -290,7 +286,6 @@ func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
 		if !got.ModTime().Equal(want.ModTime()) { t.Errorf("%s modtime = %s, want %s", pair[1], got.ModTime(), want.ModTime()) }
 	}
 }
-
 
 func TestCommitFailureInjectionAcrossDurableBoundaries(t *testing.T) {
 	tests := []struct {
