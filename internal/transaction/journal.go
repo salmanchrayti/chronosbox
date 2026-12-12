@@ -33,7 +33,9 @@ func appendJournal(root string, record journalRecord) error {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	originalSize := info.Size()
 	data = append(data, '\n')
 	for len(data) > 0 {
@@ -119,7 +121,9 @@ func (tx *Transaction) recoverJournalWithHook(afterRestore func(int) error) erro
 		return nil
 	}
 	journalInfo, err := os.Lstat(filepath.Join(tx.Root, journalFile))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if !journalInfo.Mode().IsRegular() || journalInfo.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("recovery journal must be a regular file")
 	}
