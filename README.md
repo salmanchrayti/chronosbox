@@ -1,7 +1,7 @@
 # ChronosBox
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.22 or newer" />
+  <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.26 or newer" />
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg?logo=opensourceinitiative&logoColor=white" alt="MIT License" />
   <img src="https://github.com/salmanchrayti/chronosbox/actions/workflows/ci.yml/badge.svg" alt="CI" />
 </p>
@@ -139,7 +139,7 @@ Versioned JSON schemas and the stable CLI exit-status contract are documented in
 
 ## 🧪 Development
 
-Requirements: Go 1.22 or newer.
+Requirements: Go 1.26 or newer.
 
 ```sh
 go test ./...

@@ -1,0 +1,29 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: Go vulnerability scan
+    runs-on: ubuntu-latest
+    steps:
+      # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # v5.5.0
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          # govulncheck v1.1.4 uses an older x/tools SSA builder that
+          # panics when analyzing with Go 1.27. Go 1.26 is supported
+          # and remains within the project's tested toolchain matrix.
+          go-version: '1.26.x'
+          cache: true
+      - name: Scan Go source and dependencies
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
