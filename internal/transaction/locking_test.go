@@ -127,3 +127,10 @@ func TestTransactionLocksAllowIndependentSources(t *testing.T) {
 	}
 	defer second.Close()
 }
+
+func TestTransactionLocksRejectOverlappingResources(t *testing.T) {
+	root := t.TempDir()
+	if _, err := acquireTransactionLocks(root, filepath.Join(root, "workspace")); err == nil {
+		t.Fatal("expected overlapping source and workspace resources to be rejected")
+	}
+}
