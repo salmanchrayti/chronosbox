@@ -33,7 +33,9 @@ func appendJournal(root string, record journalRecord) error {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	originalSize := info.Size()
 	data = append(data, '\n')
 	for len(data) > 0 {
@@ -109,11 +111,19 @@ func Recover(workspace string) error {
 }
 
 func (tx *Transaction) recoverJournal() error {
+	return tx.recoverJournalWithHook(nil)
+}
+
+// recoverJournalWithHook provides deterministic interruption points for tests.
+// A hook error leaves the journal and backups intact so recovery can be retried.
+func (tx *Transaction) recoverJournalWithHook(afterRestore func(int) error) error {
 	if !hasJournal(tx.Root) {
 		return nil
 	}
 	journalInfo, err := os.Lstat(filepath.Join(tx.Root, journalFile))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if !journalInfo.Mode().IsRegular() || journalInfo.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("recovery journal must be a regular file")
 	}
@@ -148,6 +158,7 @@ func (tx *Transaction) recoverJournal() error {
 		return cleanupJournal(tx.Root)
 	}
 
+	restored := 0
 	for i := len(records) - 1; i >= 0; i-- {
 		record := records[i]
 		if record.Type != "operation" {
@@ -186,6 +197,12 @@ func (tx *Transaction) recoverJournal() error {
 			}
 			if err := copyObject(backup, target, info); err != nil {
 				return fmt.Errorf("restore %q: %w", record.Path, err)
+			}
+		}
+		restored++
+		if afterRestore != nil {
+			if err := afterRestore(restored); err != nil {
+				return err
 			}
 		}
 	}
@@ -246,4 +263,3 @@ func syncBackup(path string) error {
 	defer file.Close()
 	return file.Sync()
 }
-
