@@ -44,6 +44,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Add cooperative source/workspace locking with platform-specific tests
 - [x] Add deterministic process-interruption tests at journal creation, backup flush, operation-record flush, source mutation, committed marker, metadata save, and cleanup boundaries
 - [x] Specify conflict classification and three-way merge policy ([design and implementation contract](CONFLICTS_AND_MERGE.md); implementation remains pending)
+- [x] Implement read-only three-tree conflict preview with structural-conflict detection and tests
 - [ ] Add stable JSON schemas and documented exit codes
 - [ ] Add a guided chronos try workflow only after the underlying API is stable
 
