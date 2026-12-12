@@ -108,11 +108,15 @@ func Recover(workspace string) error {
 		return err
 	}
 	locks, err := acquireTransactionLocks(tx.Metadata.Source, tx.Root)
-	if err != nil { return fmt.Errorf("acquire transaction locks: %w", err) }
+	if err != nil {
+		return fmt.Errorf("acquire transaction locks: %w", err)
+	}
 	defer locks.Close()
 	// Re-read metadata after locking to avoid acting on a stale transaction state.
 	tx, err = Open(workspace)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	return tx.recoverJournal()
 }
 
