@@ -92,6 +92,17 @@ func acquireResourceLock(resource string) (lockHandle, error) {
 }
 
 func acquireTransactionLocks(source, workspace string) (*heldLocks, error) {
+	sourceIdentity, err := resourceIdentity(source)
+	if err != nil {
+		return nil, fmt.Errorf("canonicalize source lock: %w", err)
+	}
+	workspaceIdentity, err := resourceIdentity(workspace)
+	if err != nil {
+		return nil, fmt.Errorf("canonicalize workspace lock: %w", err)
+	}
+	if pathsOverlap(sourceIdentity, workspaceIdentity) {
+		return nil, fmt.Errorf("source and workspace lock resources must not overlap")
+	}
 	held := &heldLocks{}
 	for _, resource := range []string{source, workspace} {
 		lock, err := acquireResourceLock(resource)
