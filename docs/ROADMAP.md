@@ -51,7 +51,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 **Acceptance criteria:** recovery tests demonstrate the documented before/after guarantees across injected interruption points; cooperating transactions are serialized; schemas and exit codes are tested and versioned. Do not claim whole-tree crash atomicity unless the implementation provides it.
 
 ## Linux operating-system isolation
-- [ ] Prototype unprivileged namespace availability on target distributions and CI
+- [x] Prototype unprivileged namespace availability on Ubuntu 22.04 and 24.04 CI runners ([probe and observed results](LINUX_ISOLATION_PROBE.md); support differs by hosted-runner policy)
 - [ ] Implement a re-exec sandbox bootstrap with explicit mount and PID isolation
 - [ ] Add filesystem restrictions (Landlock or a validated alternative)
 - [ ] Add seccomp policy only after syscall compatibility testing
