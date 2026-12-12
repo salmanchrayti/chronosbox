@@ -61,6 +61,19 @@ func isLandlockDenied(err error) bool {
 // before the testing package starts when the private helper marker is present.
 func TestLandlockHelper(t *testing.T) {}
 
+func TestOpenDirectoryWithoutSymlinksRejectsSymlinkPath(t *testing.T) {
+	root := t.TempDir()
+	alias := root + "-alias"
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := openDirectoryWithoutSymlinks(alias)
+	if err == nil {
+		_ = syscall.Close(fd)
+		t.Fatal("expected symlink path to be rejected")
+	}
+}
+
 func TestLandlockRestrictsAccessOutsideAllowedDirectory(t *testing.T) {
 	abi, err := LandlockABI()
 	if err != nil {
