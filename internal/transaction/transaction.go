@@ -54,9 +54,13 @@ func Begin(source, workspace string) (*Transaction, error) {
 		return nil, fmt.Errorf("workspace and source must not contain one another")
 	}
 	src, err = resourceIdentity(src)
-	if err != nil { return nil, fmt.Errorf("resolve canonical source: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("resolve canonical source: %w", err)
+	}
 	locks, err := acquireTransactionLocks(src, root)
-	if err != nil { return nil, fmt.Errorf("acquire transaction locks: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("acquire transaction locks: %w", err)
+	}
 	defer locks.Close()
 	info, err := os.Lstat(src)
 	if err != nil {
@@ -218,7 +222,9 @@ func (tx *Transaction) Commit() error {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
 	locks, err := acquireTransactionLocks(tx.Metadata.Source, tx.Root)
-	if err != nil { return fmt.Errorf("acquire transaction locks: %w", err) }
+	if err != nil {
+		return fmt.Errorf("acquire transaction locks: %w", err)
+	}
 	defer locks.Close()
 	if hasJournal(tx.Root) {
 		return fmt.Errorf("transaction has a pending recovery journal; run chronos recover before retrying")
@@ -253,7 +259,9 @@ func (tx *Transaction) Rollback() error {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
 	locks, err := acquireTransactionLocks(tx.Metadata.Source, tx.Root)
-	if err != nil { return fmt.Errorf("acquire transaction locks: %w", err) }
+	if err != nil {
+		return fmt.Errorf("acquire transaction locks: %w", err)
+	}
 	defer locks.Close()
 	if hasJournal(tx.Root) {
 		if err := tx.recoverJournal(); err != nil {
