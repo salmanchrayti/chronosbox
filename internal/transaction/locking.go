@@ -9,12 +9,14 @@ import (
 	"strings"
 )
 
-type heldLocks struct { files []*os.File }
+type lockHandle interface { close() error }
+
+type heldLocks struct { files []lockHandle }
 
 func (h *heldLocks) Close() error {
 	var first error
 	for i := len(h.files)-1; i >= 0; i-- {
-		if err := releaseFileLock(h.files[i]); err != nil && first == nil { first = err }
+		if err := h.files[i].close(); err != nil && first == nil { first = err }
 	}
 	h.files = nil
 	return first
