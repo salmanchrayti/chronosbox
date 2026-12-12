@@ -52,7 +52,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 
 ## Linux operating-system isolation
 - [x] Prototype unprivileged namespace availability on Ubuntu 22.04 and 24.04 CI runners ([probe and observed results](LINUX_ISOLATION_PROBE.md); support differs by hosted-runner policy)
-- [ ] Implement a re-exec sandbox bootstrap with explicit mount and PID isolation
+- [ ] Implement a re-exec sandbox bootstrap with explicit mount and PID isolation ([design and test gates](LINUX_SANDBOX_DESIGN.md))
 - [ ] Add filesystem restrictions (Landlock or a validated alternative)
 - [ ] Add seccomp policy only after syscall compatibility testing
 - [ ] Add network isolation and explicit policy semantics
