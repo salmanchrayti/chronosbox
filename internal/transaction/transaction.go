@@ -80,8 +80,11 @@ func Open(workspace string) (*Transaction, error) {
 	info, err := os.Lstat(root)
 	if err != nil { return nil, err }
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 { return nil, fmt.Errorf("workspace must be a real directory") }
-	data, err := os.ReadFile(filepath.Join(root, stateFile))
+	metadataPath := filepath.Join(root, stateFile)
+	data, err := os.ReadFile(metadataPath)
 	if err != nil { return nil, fmt.Errorf("read transaction metadata: %w", err) }
+	metadataInfo, err := os.Stat(metadataPath)
+	if err != nil { return nil, fmt.Errorf("inspect transaction metadata: %w", err) }
 	var meta Metadata
 	if err := json.Unmarshal(data, &meta); err != nil { return nil, fmt.Errorf("decode transaction metadata: %w", err) }
 	if meta.Source == "" || (meta.State != active && meta.State != committed) { return nil, fmt.Errorf("invalid transaction metadata") }
@@ -91,7 +94,7 @@ func Open(workspace string) (*Transaction, error) {
 		// Legacy metadata did not record identity or timestamps. Use the metadata
 		// file's modification time as the best available creation-time estimate.
 		now := time.Now().UTC()
-		created := info.ModTime().UTC()
+		created := metadataInfo.ModTime().UTC()
 		if created.IsZero() { created = now }
 		id, err := newTransactionID()
 		if err != nil { return nil, fmt.Errorf("migrate legacy transaction ID: %w", err) }
