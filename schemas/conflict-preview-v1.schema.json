@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/salmanchrayti/chronosbox/blob/main/schemas/conflict-preview-v1.schema.json",
+  "title": "ChronosBox conflict preview v1",
+  "description": "The JSON array shape returned by transaction.PreviewConflicts.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["path", "status"],
+    "properties": {
+      "path": { "type": "string", "minLength": 1 },
+      "status": { "enum": ["ours_only", "theirs_only", "identical", "conflict", "structural_conflict"] },
+      "related_path": { "type": "string", "minLength": 1 }
+    },
+    "oneOf": [
+      {
+        "properties": { "status": { "const": "structural_conflict" } },
+        "required": ["related_path"]
+      },
+      {
+        "properties": { "status": { "enum": ["ours_only", "theirs_only", "identical", "conflict"] } },
+        "not": { "required": ["related_path"] }
+      }
+    ]
+  }
+}
