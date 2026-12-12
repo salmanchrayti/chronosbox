@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -267,7 +266,7 @@ func validateEntries(entries []Entry) error {
 				!utf8.ValidString(entry.LinkTarget) || entry.LinkTarget == "" {
 				return fmt.Errorf("symlink entry %q has invalid or inapplicable fields", entry.Path)
 			}
-			if uint64(len([]byte(entry.LinkTarget))) > math.MaxUint32 {
+			if uint64(len([]byte(entry.LinkTarget))) > uint64(^uint32(0)) {
 				return fmt.Errorf("symlink target at %q is too long", entry.Path)
 			}
 		default:
