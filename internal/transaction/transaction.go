@@ -124,6 +124,18 @@ func Open(workspace string) (*Transaction, error) {
 	return openUnlocked(workspace)
 }
 
+func (tx *Transaction) refreshLocked() error {
+	fresh, err := openUnlocked(tx.Root)
+	if err != nil {
+		return err
+	}
+	if fresh.Metadata.ID != tx.Metadata.ID || fresh.Metadata.Source != tx.Metadata.Source {
+		return fmt.Errorf("transaction identity changed while waiting for its lock")
+	}
+	tx.Metadata = fresh.Metadata
+	return nil
+}
+
 func openUnlocked(workspace string) (*Transaction, error) {
 	root, err := filepath.Abs(workspace)
 	if err != nil {
@@ -244,6 +256,12 @@ func (tx *Transaction) Commit() error {
 		return fmt.Errorf("acquire transaction locks: %w", err)
 	}
 	defer locks.Close()
+	if err := tx.refreshLocked(); err != nil {
+		return fmt.Errorf("refresh transaction after locking: %w", err)
+	}
+	if tx.Metadata.State != active {
+		return fmt.Errorf("transaction is %s", tx.Metadata.State)
+	}
 	if hasJournal(tx.Root) {
 		return fmt.Errorf("transaction has a pending recovery journal; run chronos recover before retrying")
 	}
@@ -281,6 +299,12 @@ func (tx *Transaction) Rollback() error {
 		return fmt.Errorf("acquire transaction locks: %w", err)
 	}
 	defer locks.Close()
+	if err := tx.refreshLocked(); err != nil {
+		return fmt.Errorf("refresh transaction after locking: %w", err)
+	}
+	if tx.Metadata.State != active {
+		return fmt.Errorf("transaction is %s", tx.Metadata.State)
+	}
 	if hasJournal(tx.Root) {
 		if err := tx.recoverJournal(); err != nil {
 			return fmt.Errorf("recover interrupted commit before discarding transaction: %w", err)
