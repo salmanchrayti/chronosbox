@@ -21,7 +21,7 @@ Two independent resources need coordination:
 
 A transaction operation that needs both locks must acquire them in a single global order: source lock first, workspace lock second. No code path may acquire them in the reverse order. This prevents deadlocks between cooperating processes.
 
-Read-only inspection may remain unlocked only when it does not read files that can be concurrently replaced in a way that would produce an unsafe decision. Before exposing such a command as race-safe, its consistency behavior must be documented and tested.
+Workspace-only operations such as `Open`, `Diff`, and `Run` acquire the workspace lock. Operations that need both resources acquire source first, then workspace.
 
 ## Lock identity and location
 
@@ -39,7 +39,8 @@ If a platform or filesystem cannot provide the required semantics, operations th
 
 ## Required integration points
 
-- Begin: hold the source lock while creating baseline and worktree copies.
+- Begin: hold source then workspace locks while creating baseline and worktree copies.
+- Open, Diff, Run: hold the workspace lock while reading metadata, comparing trees, or running a command that may modify the worktree.
 - Commit: acquire source then workspace locks before checking the journal or source conflicts; hold both through source application, committed metadata, and journal cleanup.
 - Recover: acquire source then workspace locks before reading recovery records; hold both through restoration/finalization and cleanup.
 - Rollback: acquire the same locks before recovery checks and workspace removal. The lock location must remain valid even as the workspace is removed.
