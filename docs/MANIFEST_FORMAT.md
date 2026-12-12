@@ -1,8 +1,8 @@
 # Deterministic filesystem manifest format
 
-**Status:** format specification for the transaction engine. The reader, writer,
-transaction integration, and crash-consistency behavior are not implemented by
-this document alone.
+**Status:** version 1 format and standalone Go generation, serialization, parsing,
+and verification are implemented in `internal/manifest`. Transaction persistence
+and crash-consistency integration are not implemented.
 
 ## Goals
 
@@ -137,6 +137,21 @@ A reader must not treat a manifest as trusted input. Paths must be validated
 again at every filesystem operation; a valid digest does not make a path safe
 to use.
 
+## Go API
+
+The `internal/manifest` package exposes:
+
+- `Create(root)` to scan a tree and construct a validated manifest.
+- `Marshal(manifest)` to emit canonical JSON.
+- `Parse(data)` to reject unknown fields, invalid schemas, unsafe paths, and
+  mismatched root digests.
+- `VerifyTree(root, manifest)` to rescan a tree and compare its root digest.
+
+The scanner reuses ChronosBox snapshot rules: root `.chronosignore` filtering,
+control-directory exclusion, no symlink following, and rejection of unsupported
+filesystem object types. The manifest records regular-file sizes in addition to
+content hashes.
+
 ## Transaction integration contract
 
 The transaction layer should persist separate manifests for the immutable
@@ -150,7 +165,8 @@ is a point-in-time observation, not a filesystem lock: until cooperative
 locking is implemented, concurrent writers can race a scan. Consumers must
 not infer atomic snapshot semantics from a successfully written manifest.
 
-Version 1 is a design contract only. It does not change the existing
-`transaction.json` schema or recovery journal. Manifest persistence,
-verification APIs, compatibility tests, and durable-write guarantees require
-separate implementation and validation.
+Version 1 does not change the existing `transaction.json` schema or recovery
+journal. The manifest package is a standalone API; transaction persistence,
+compatibility policy across future format versions, and durable-write guarantees
+require separate implementation and validation. A successful scan is not a
+filesystem lock and does not provide an atomic snapshot under concurrent writes.
