@@ -113,7 +113,7 @@ func Recover(workspace string) error {
 	}
 	defer locks.Close()
 	// Re-read metadata after locking to avoid acting on a stale transaction state.
-	tx, err = Open(workspace)
+	tx, err = openUnlocked(workspace)
 	if err != nil {
 		return err
 	}
