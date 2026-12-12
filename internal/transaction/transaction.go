@@ -385,6 +385,11 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 	if err := journal.Close(); err != nil {
 		return err
 	}
+	if hooks != nil && hooks.afterJournalCreate != nil {
+		if err := hooks.afterJournalCreate(); err != nil {
+			return err
+		}
+	}
 
 	ordered := append([]snapshot.Change(nil), changes...)
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -439,6 +444,7 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 		mode    os.FileMode
 		modTime int64
 		depth   int
+		index   int
 	}
 	var modes []pendingMode
 	backupRoot := filepath.Join(workspace, backupDir)
@@ -473,12 +479,22 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 			if err := syncBackup(u.backup); err != nil {
 				return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
 			}
+			if hooks != nil && hooks.afterBackupSync != nil {
+				if err := hooks.afterBackupSync(i); err != nil {
+					return err
+				}
+			}
 		}
 		if err := appendJournal(workspace, journalRecord{Type: "operation", Path: change.Path, Backup: backupName, Existed: u.existed}); err != nil {
 			return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
 		}
+		if hooks != nil && hooks.afterOperationRecord != nil {
+			if err := hooks.afterOperationRecord(i); err != nil {
+				return err
+			}
+		}
 		if change.After != nil && change.Before != nil && change.Before.Kind == snapshot.Directory && change.After.Kind == snapshot.Directory {
-			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path)})
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path), index: i})
 			continue
 		}
 		if change.After != nil && change.After.Kind == snapshot.Directory && (change.Before == nil || change.Before.Kind != snapshot.Directory) {
@@ -506,8 +522,8 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 				return rollbackWithJournal(source, workspace, undoLog, err)
 			}
 		}
-		if afterApply != nil {
-			if err := afterApply(i); err != nil {
+		if hooks != nil && hooks.afterSourceMutation != nil {
+			if err := hooks.afterSourceMutation(i); err != nil {
 				return err
 			}
 		}
@@ -522,9 +538,19 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 		if err := os.Chtimes(item.path, stamp, stamp); err != nil {
 			return rollbackWithJournal(source, workspace, undoLog, err)
 		}
+		if hooks != nil && hooks.afterSourceMutation != nil {
+			if err := hooks.afterSourceMutation(item.index); err != nil {
+				return err
+			}
+		}
 	}
 	if err := appendJournal(workspace, journalRecord{Type: "committed"}); err != nil {
 		return rollbackWithJournal(source, workspace, undoLog, err)
+	}
+	if hooks != nil && hooks.afterCommittedMarker != nil {
+		if err := hooks.afterCommittedMarker(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
