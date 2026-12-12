@@ -16,82 +16,128 @@ import (
 func write(t *testing.T, root, name, value string) {
 	t.Helper()
 	path := filepath.Join(root, name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(path, []byte(value), 0o644); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestCommitAppliesAddedModifiedDeleted(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "project")
 	workspace := filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "edit.txt", "before")
 	write(t, source, "remove.txt", "remove")
 	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
 	write(t, tx.Worktree, "edit.txt", "after")
 	write(t, tx.Worktree, "nested/new.txt", "added")
-	if err := os.Remove(filepath.Join(tx.Worktree, "remove.txt")); err != nil { t.Fatal(err) }
-	if err := tx.Commit(); err != nil { t.Fatal(err) }
+	if err := os.Remove(filepath.Join(tx.Worktree, "remove.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	got, err := os.ReadFile(filepath.Join(source, "edit.txt")); if err != nil { t.Fatal(err) }
-	if string(got) != "after" { t.Fatalf("edit = %q", got) }
+	if string(got) != "after" {
+		t.Fatalf("edit = %q", got)
+	}
 	got, err = os.ReadFile(filepath.Join(source, "nested", "new.txt")); if err != nil { t.Fatal(err) }
-	if string(got) != "added" { t.Fatalf("added = %q", got) }
-	if _, err := os.Lstat(filepath.Join(source, "remove.txt")); !os.IsNotExist(err) { t.Fatalf("deleted path still exists: %v", err) }
+	if string(got) != "added" {
+		t.Fatalf("added = %q", got)
+	}
+	if _, err := os.Lstat(filepath.Join(source, "remove.txt")); !os.IsNotExist(err) {
+		t.Fatalf("deleted path still exists: %v", err)
+	}
 }
 
 func TestCommitRefusesSourceConflict(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "file.txt", "baseline")
 	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
 	write(t, tx.Worktree, "file.txt", "staged")
 	write(t, source, "file.txt", "external change")
-	if err := tx.Commit(); err == nil { t.Fatal("expected source conflict") }
+	if err := tx.Commit(); err == nil {
+		t.Fatal("expected source conflict")
+	}
 	got, err := os.ReadFile(filepath.Join(source, "file.txt")); if err != nil { t.Fatal(err) }
-	if string(got) != "external change" { t.Fatalf("source was overwritten: %q", got) }
+	if string(got) != "external change" {
+		t.Fatalf("source was overwritten: %q", got)
+	}
 }
 
 func TestRollbackDiscardsWorkspaceOnly(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "file.txt", "original")
 	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
 	write(t, tx.Worktree, "file.txt", "staged")
-	if err := tx.Rollback(); err != nil { t.Fatal(err) }
-	if _, err := os.Lstat(workspace); !os.IsNotExist(err) { t.Fatalf("workspace remains: %v", err) }
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(workspace); !os.IsNotExist(err) {
+		t.Fatalf("workspace remains: %v", err)
+	}
 	got, err := os.ReadFile(filepath.Join(source, "file.txt")); if err != nil { t.Fatal(err) }
-	if string(got) != "original" { t.Fatalf("source changed: %q", got) }
+	if string(got) != "original" {
+		t.Fatalf("source changed: %q", got)
+	}
 }
 
 func TestBeginRejectsNestedWorkspace(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "project")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
-	if _, err := Begin(source, filepath.Join(source, ".chronosbox", "tx")); err == nil { t.Fatal("expected overlapping paths to be rejected") }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Begin(source, filepath.Join(source, ".chronosbox", "tx")); err == nil {
+		t.Fatal("expected overlapping paths to be rejected")
+	}
 }
 
 func TestCommitProtectsNestedGitDirectory(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.MkdirAll(filepath.Join(source, "nested", ".git"), 0o755); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Join(source, "nested", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "nested/.git/config", "keep")
 	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
-	if err := os.RemoveAll(filepath.Join(tx.Worktree, "nested")); err != nil { t.Fatal(err) }
-	if err := tx.Commit(); err == nil { t.Fatal("expected protected nested .git directory to block commit") }
-	if _, err := os.Stat(filepath.Join(source, "nested", ".git", "config")); err != nil { t.Fatalf("protected git data was lost: %v", err) }
+	if err := os.RemoveAll(filepath.Join(tx.Worktree, "nested")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err == nil {
+		t.Fatal("expected protected nested .git directory to block commit")
+	}
+	if _, err := os.Stat(filepath.Join(source, "nested", ".git", "config")); err != nil {
+		t.Fatalf("protected git data was lost: %v", err)
+	}
 }
 
 func TestOpenAndDiffTransaction(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
 	write(t, tx.Worktree, "new.txt", "staged")
 	opened, err := Open(workspace); if err != nil { t.Fatal(err) }
 	changes, err := opened.Diff(); if err != nil { t.Fatal(err) }
-	if len(changes) != 1 || changes[0].Path != "new.txt" { t.Fatalf("unexpected transaction diff: %#v", changes) }
+	if len(changes) != 1 || changes[0].Path != "new.txt" {
+		t.Fatalf("unexpected transaction diff: %#v", changes)
+	}
 }
 
 func TestCommandRunnerHelper(t *testing.T) {
@@ -174,11 +220,17 @@ func TestCommandRunnerSleepHelper(t *testing.T) {
 func TestRunCancellationStopsChild(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := Begin(source, workspace)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	executable, err := os.Executable()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("CHRONOSBOX_TEST_SLEEP", "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -189,7 +241,9 @@ func TestRunCancellationStopsChild(t *testing.T) {
 	cancel()
 	select {
 	case err := <-done:
-		if err == nil { t.Fatal("expected cancellation error") }
+		if err == nil {
+			t.Fatal("expected cancellation error")
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("command did not stop after cancellation")
 	}
@@ -198,92 +252,158 @@ func TestRunCancellationStopsChild(t *testing.T) {
 func TestRecoverRollsBackInterruptedCommit(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "edit.txt", "before")
 	tx, err := Begin(source, workspace)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "edit.txt", "after")
 	write(t, tx.Worktree, "new.txt", "new")
 	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	crash := fmt.Errorf("simulated process interruption")
 	err = applyChangesWithHook(source, tx.Worktree, tx.Root, changes, func(index int) error {
-		if index == 0 { return crash }
+		if index == 0 {
+			return crash
+		}
 		return nil
 	})
-	if !errors.Is(err, crash) { t.Fatalf("got %v, want simulated interruption", err) }
+	if !errors.Is(err, crash) {
+		t.Fatalf("got %v, want simulated interruption", err)
+	}
 	got, err := os.ReadFile(filepath.Join(source, "edit.txt"))
-	if err != nil { t.Fatal(err) }
-	if string(got) != "after" { t.Fatalf("expected partially applied source before recovery, got %q", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "after" {
+		t.Fatalf("expected partially applied source before recovery, got %q", got)
+	}
 
-	if err := Recover(workspace); err != nil { t.Fatal(err) }
+	if err := Recover(workspace); err != nil {
+		t.Fatal(err)
+	}
 	got, err = os.ReadFile(filepath.Join(source, "edit.txt"))
-	if err != nil { t.Fatal(err) }
-	if string(got) != "before" { t.Fatalf("recovered edit = %q, want before", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "before" {
+		t.Fatalf("recovered edit = %q, want before", got)
+	}
 	if _, err := os.Lstat(filepath.Join(source, "new.txt")); !os.IsNotExist(err) {
 		t.Fatalf("recovery left added file behind: %v", err)
 	}
-	if hasJournal(workspace) { t.Fatal("recovery journal was not cleaned up") }
+	if hasJournal(workspace) {
+		t.Fatal("recovery journal was not cleaned up")
+	}
 }
 
 func TestRecoverFinalizesDurableCommitMarker(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "file.txt", "before")
 	tx, err := Begin(source, workspace)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "file.txt", "after")
 	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
-	if err != nil { t.Fatal(err) }
-	if err := applyChanges(source, tx.Worktree, tx.Root, changes); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyChanges(source, tx.Worktree, tx.Root, changes); err != nil {
+		t.Fatal(err)
+	}
 
-	if err := Recover(workspace); err != nil { t.Fatal(err) }
+	if err := Recover(workspace); err != nil {
+		t.Fatal(err)
+	}
 	opened, err := Open(workspace)
-	if err != nil { t.Fatal(err) }
-	if opened.Metadata.State != committed { t.Fatalf("state = %q, want committed", opened.Metadata.State) }
-	if hasJournal(workspace) { t.Fatal("committed journal was not cleaned up") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.Metadata.State != committed {
+		t.Fatalf("state = %q, want committed", opened.Metadata.State)
+	}
+	if hasJournal(workspace) {
+		t.Fatal("committed journal was not cleaned up")
+	}
 }
 
 func TestRollbackRecoversPendingCommitBeforeDiscard(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.Mkdir(source, 0o755); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "file.txt", "before")
 	tx, err := Begin(source, workspace)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	write(t, tx.Worktree, "file.txt", "after")
 	changes, err := snapshot.Diff(tx.Baseline, tx.Worktree)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = applyChangesWithHook(source, tx.Worktree, tx.Root, changes, func(int) error {
 		return fmt.Errorf("simulated interruption")
 	})
-	if err == nil { t.Fatal("expected simulated interruption") }
-	if err := tx.Rollback(); err != nil { t.Fatal(err) }
+	if err == nil {
+		t.Fatal("expected simulated interruption")
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
 	got, err := os.ReadFile(filepath.Join(source, "file.txt"))
-	if err != nil { t.Fatal(err) }
-	if string(got) != "before" { t.Fatalf("rollback left source as %q", got) }
-	if _, err := os.Lstat(workspace); !os.IsNotExist(err) { t.Fatalf("workspace still exists: %v", err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "before" {
+		t.Fatalf("rollback left source as %q", got)
+	}
+	if _, err := os.Lstat(workspace); !os.IsNotExist(err) {
+		t.Fatalf("workspace still exists: %v", err)
+	}
 }
 
 func TestCommitPreservesStagedFileAndDirectoryModificationTimes(t *testing.T) {
 	root := t.TempDir()
 	source, workspace := filepath.Join(root, "project"), filepath.Join(root, "tx")
-	if err := os.MkdirAll(filepath.Join(source, "nested"), 0o755); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Join(source, "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, source, "nested/file.txt", "before")
 	tx, err := Begin(source, workspace); if err != nil { t.Fatal(err) }
 	fileStamp := time.Date(2022, 3, 4, 5, 6, 7, 0, time.UTC)
 	dirStamp := fileStamp.Add(3 * time.Hour)
 	stagedFile := filepath.Join(tx.Worktree, "nested", "file.txt")
-	if err := os.WriteFile(stagedFile, []byte("after"), 0o640); err != nil { t.Fatal(err) }
-	if err := os.Chtimes(stagedFile, fileStamp, fileStamp); err != nil { t.Fatal(err) }
-	if err := os.Chtimes(filepath.Join(tx.Worktree, "nested"), dirStamp, dirStamp); err != nil { t.Fatal(err) }
-	if err := tx.Commit(); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(stagedFile, []byte("after"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(stagedFile, fileStamp, fileStamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(tx.Worktree, "nested"), dirStamp, dirStamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	for _, pair := range [][2]string{{stagedFile, filepath.Join(source, "nested", "file.txt")}, {filepath.Join(tx.Worktree, "nested"), filepath.Join(source, "nested")}} {
 		want, err := os.Stat(pair[0]); if err != nil { t.Fatal(err) }
 		got, err := os.Stat(pair[1]); if err != nil { t.Fatal(err) }
-		if !got.ModTime().Equal(want.ModTime()) { t.Errorf("%s modtime = %s, want %s", pair[1], got.ModTime(), want.ModTime()) }
+		if !got.ModTime().Equal(want.ModTime()) {
+			t.Errorf("%s modtime = %s, want %s", pair[1], got.ModTime(), want.ModTime())
+		}
 	}
 }
 
