@@ -116,6 +116,19 @@ func Open(workspace string) (*Transaction, error) {
 	if err != nil {
 		return nil, err
 	}
+	lock, err := acquireResourceLock(root)
+	if err != nil {
+		return nil, fmt.Errorf("acquire workspace lock: %w", err)
+	}
+	defer lock.close()
+	return openUnlocked(workspace)
+}
+
+func openUnlocked(workspace string) (*Transaction, error) {
+	root, err := filepath.Abs(workspace)
+	if err != nil {
+		return nil, err
+	}
 	info, err := os.Lstat(root)
 	if err != nil {
 		return nil, err
@@ -211,6 +224,11 @@ func (tx *Transaction) Diff() ([]snapshot.Change, error) {
 	if tx.Metadata.State != active {
 		return nil, fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
+	lock, err := acquireResourceLock(tx.Root)
+	if err != nil {
+		return nil, fmt.Errorf("acquire workspace lock: %w", err)
+	}
+	defer lock.close()
 	return snapshot.Diff(tx.Baseline, tx.Worktree)
 }
 
@@ -604,6 +622,11 @@ func (tx *Transaction) Run(ctx context.Context, command []string, cleanEnv bool)
 	if tx.Metadata.State != active {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
+	lock, err := acquireResourceLock(tx.Root)
+	if err != nil {
+		return fmt.Errorf("acquire workspace lock: %w", err)
+	}
+	defer lock.close()
 	if len(command) == 0 || strings.TrimSpace(command[0]) == "" {
 		return fmt.Errorf("a command is required")
 	}
