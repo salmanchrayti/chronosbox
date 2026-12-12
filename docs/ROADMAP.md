@@ -40,7 +40,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 ## Transaction engine and data model
 - [x] Version transaction metadata and define stable transaction identifiers/timestamps
 - [x] Define and implement a deterministic manifest/index format ([version 1 specification and Go API](MANIFEST_FORMAT.md); transaction persistence remains separate)
-- [ ] Specify journal states and recovery invariants before changing commit behavior
+- [x] Specify journal states and recovery invariants before changing commit behavior ([recovery journal specification](RECOVERY_JOURNAL.md); implementation behavior and known durability gaps documented)
 - [ ] Add cooperative source/workspace locking with platform-specific tests
 - [ ] Add crash/failure injection around every durable commit transition
 - [ ] Define conflict detection and three-way merge behavior
