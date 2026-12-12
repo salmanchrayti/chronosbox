@@ -18,15 +18,15 @@ import (
 const helperEnvironment = "CHRONOSBOX_INTERNAL_NAMESPACE_HELPER"
 
 type Report struct {
-	Available       bool   `json:"available"`
-	UserNamespace   string `json:"user_namespace,omitempty"`
-	MountNamespace  string `json:"mount_namespace,omitempty"`
-	PIDNamespace    string `json:"pid_namespace,omitempty"`
-	ParentUserNS    string `json:"parent_user_namespace,omitempty"`
-	ParentMountNS   string `json:"parent_mount_namespace,omitempty"`
-	ParentPIDNS     string `json:"parent_pid_namespace,omitempty"`
-	MountsPrivate   bool   `json:"mounts_private"`
-	Reason          string `json:"reason,omitempty"`
+	Available      bool   `json:"available"`
+	UserNamespace  string `json:"user_namespace,omitempty"`
+	MountNamespace string `json:"mount_namespace,omitempty"`
+	PIDNamespace   string `json:"pid_namespace,omitempty"`
+	ParentUserNS   string `json:"parent_user_namespace,omitempty"`
+	ParentMountNS  string `json:"parent_mount_namespace,omitempty"`
+	ParentPIDNS    string `json:"parent_pid_namespace,omitempty"`
+	MountsPrivate  bool   `json:"mounts_private"`
+	Reason         string `json:"reason,omitempty"`
 }
 
 // init is a narrowly scoped re-exec entry point. The environment marker is
@@ -63,9 +63,9 @@ func Probe(ctx context.Context) Report {
 	var helperStderr bytes.Buffer
 	cmd.Stderr = &helperStderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID,
-		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
-		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
+		Cloneflags:                 syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID,
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
 		GidMappingsEnableSetgroups: false,
 	}
 	output, err := cmd.Output()
@@ -108,10 +108,10 @@ func namespaceHelper() (Report, error) {
 		return Report{}, err
 	}
 	return Report{
-		UserNamespace: links["user"],
+		UserNamespace:  links["user"],
 		MountNamespace: links["mnt"],
-		PIDNamespace: links["pid"],
-		MountsPrivate: true,
+		PIDNamespace:   links["pid"],
+		MountsPrivate:  true,
 	}, nil
 }
 
