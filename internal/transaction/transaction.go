@@ -278,7 +278,7 @@ type commitHooks struct {
 	afterSourceMutation  func(int) error
 	afterCommittedMarker func() error
 	afterMetadataSave    func() error
-	afterBackupCleanup  func() error
+	afterBackupCleanup   func() error
 }
 
 func (tx *Transaction) commitWithHooks(hooks *commitHooks) error {
@@ -507,7 +507,7 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 			if err := os.Mkdir(target, 0o700); err != nil {
 				return rollbackWithJournal(source, workspace, undoLog, err)
 			}
-			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path)})
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path), index: i})
 			continue
 		}
 		if u.existed {
