@@ -1,6 +1,6 @@
 # ChronosBox Roadmap
 
-This roadmap separates completed prototype capabilities from proposed work. A checkbox is complete only after implementation, tests, and documentation are verified. A phase gate is not passed by an interface stub or a green build alone.
+This roadmap separates completed prototype capabilities from proposed work. A checkbox is complete only after implementation, tests, and documentation are verified. A workstream is not complete by an interface stub or a green build alone.
 
 ## Existing baseline
 
@@ -26,7 +26,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Preserve regular-file and directory permission bits and modification times
 - [x] Document unsupported metadata and platform limitations
 
-## Phase 0 — foundation and audit
+## Repository foundation and audit
 - [ ] Verify the existing repository and tests on all supported CI platforms
 - [ ] Make gofmt a failing CI gate
 - [ ] Add race-detector coverage on supported CI runners
@@ -35,9 +35,9 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Fix documentation defects found during the audit
 - [ ] Record reproducible performance baselines before storage redesign
 
-**Gate G0:** formatting, tests, vet, and race checks pass; threat model and isolation status are reviewed; baseline measurements and unresolved limitations are recorded.
+**Acceptance criteria:** formatting, tests, vet, and race checks pass; threat model and isolation status are reviewed; baseline measurements and unresolved limitations are recorded.
 
-## Phase 1 — transaction engine and data model
+## Transaction engine and data model
 - [ ] Version transaction metadata and define stable transaction identifiers/timestamps
 - [ ] Define a deterministic manifest/index format
 - [ ] Specify journal states and recovery invariants before changing commit behavior
@@ -47,9 +47,9 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Add stable JSON schemas and documented exit codes
 - [ ] Add a guided chronos try workflow only after the underlying API is stable
 
-**Gate G1:** recovery tests demonstrate the documented before/after guarantees across injected interruption points; cooperating transactions are serialized; schemas and exit codes are tested and versioned. Do not claim whole-tree crash atomicity unless the implementation provides it.
+**Acceptance criteria:** recovery tests demonstrate the documented before/after guarantees across injected interruption points; cooperating transactions are serialized; schemas and exit codes are tested and versioned. Do not claim whole-tree crash atomicity unless the implementation provides it.
 
-## Phase 2 — Linux operating-system isolation
+## Linux operating-system isolation
 - [ ] Prototype unprivileged namespace availability on target distributions and CI
 - [ ] Implement a re-exec sandbox bootstrap with explicit mount and PID isolation
 - [ ] Add filesystem restrictions (Landlock or a validated alternative)
@@ -60,9 +60,9 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Add --require-isolation fail-closed behavior
 - [ ] Add adversarial escape tests and record tested kernel/configuration matrix
 
-**Gate G2:** required isolation tests pass on the declared Linux matrix; unavailable controls cause pre-execution refusal when strong isolation is required; effective guarantees are reported honestly.
+**Acceptance criteria:** required isolation tests pass on the declared Linux matrix; unavailable controls cause pre-execution refusal when strong isolation is required; effective guarantees are reported honestly.
 
-## Phase 3 — storage backends and performance
+## Storage backends and performance
 - [ ] Define a storage backend interface without changing transaction semantics
 - [ ] Benchmark current copy/reflink behavior on representative project sizes
 - [ ] Prototype overlayfs only where permissions and filesystem support are validated
@@ -72,9 +72,9 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Add three-way text merge for non-overlapping changes
 - [ ] Publish reproducible benchmarks and regression thresholds
 
-**Gate G3:** performance improvements are measured against the Phase 0 baseline; fallback behavior is tested; backend choice and limitations are observable. No claim of constant-time begin without measurements.
+**Acceptance criteria:** performance improvements are measured against the initial baseline; fallback behavior is tested; backend choice and limitations are observable. No claim of constant-time begin without measurements.
 
-## Phase 4 — platform support and agent integrations
+## Platform support and integrations
 - [ ] Design and test macOS sandbox enforcement independently
 - [ ] Close the Windows process-assignment race or document a tested alternative
 - [ ] Design and test Windows filesystem/network/credential restrictions independently
@@ -83,9 +83,9 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Add an MCP server with explicit approval/policy gates for commit
 - [ ] Add a GitHub Action only after CLI and policy contracts stabilize
 
-**Gate G4:** each platform reports only guarantees its tests prove; public API compatibility is documented; MCP cannot commit without the configured approval mechanism.
+**Acceptance criteria:** each platform reports only guarantees its tests prove; public API compatibility is documented; MCP cannot commit without the configured approval mechanism.
 
-## Phase 5 — release engineering and 1.0 readiness
+## Release engineering and 1.0 readiness
 - [ ] Pin GitHub Actions to reviewed immutable commit SHAs
 - [ ] Add dependency and vulnerability scanning with reviewed tooling versions
 - [ ] Produce checksums and signed release artifacts
@@ -95,7 +95,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [ ] Define vulnerability response and disclosure timelines
 - [ ] Complete an independent security review and resolve critical findings
 
-**Gate G5:** release artifacts are verifiable; SBOM/provenance are published; critical security findings are closed; every security and performance claim has supporting evidence.
+**Acceptance criteria:** release artifacts are verifiable; SBOM/provenance are published; critical security findings are closed; every security and performance claim has supporting evidence.
 
 ## Non-goals unless separately approved
 - Defending against kernel or hypervisor compromise
