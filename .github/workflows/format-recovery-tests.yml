@@ -1,0 +1,35 @@
+name: Format recovery tests
+
+on:
+  push:
+    branches:
+      - feat/failure-injection-recovery
+    paths:
+      - .github/workflows/format-recovery-tests.yml
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/failure-injection-recovery
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.22.x
+      - name: Format changed Go test file
+        run: gofmt -w internal/transaction/transaction_test.go
+      - name: Commit formatting
+        run: |
+          if git diff --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git config user.name "Salman Chrayti"
+          git config user.email "salmanchrayti@gmail.com"
+          git add internal/transaction/transaction_test.go
+          git commit -m "Format recovery interruption tests"
+          git push origin HEAD:feat/failure-injection-recovery

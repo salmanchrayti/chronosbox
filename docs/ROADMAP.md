@@ -41,8 +41,8 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Version transaction metadata and define stable transaction identifiers/timestamps
 - [x] Define and implement a deterministic manifest/index format ([version 1 specification and Go API](MANIFEST_FORMAT.md); transaction persistence remains separate)
 - [x] Specify journal states and recovery invariants before changing commit behavior ([recovery journal specification](RECOVERY_JOURNAL.md); implementation behavior and known durability gaps documented)
-- [ ] Add cooperative source/workspace locking with platform-specific tests
-- [ ] Add crash/failure injection around every durable commit transition
+- [x] Add cooperative source/workspace locking with platform-specific tests
+- [x] Add deterministic process-interruption tests at journal creation, backup flush, operation-record flush, source mutation, committed marker, metadata save, and cleanup boundaries
 - [ ] Define conflict detection and three-way merge behavior
 - [ ] Add stable JSON schemas and documented exit codes
 - [ ] Add a guided chronos try workflow only after the underlying API is stable

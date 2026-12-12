@@ -91,10 +91,22 @@ func hasJournal(root string) bool {
 }
 
 func cleanupJournal(root string) error {
-	if err := os.Remove(filepath.Join(root, journalFile)); err != nil && !os.IsNotExist(err) {
+	return cleanupJournalWithHook(root, nil)
+}
+
+// cleanupJournalWithHook removes backups before the journal. The journal is
+// the recovery decision/evidence and must remain until dependent backup
+// artifacts have been removed successfully.
+func cleanupJournalWithHook(root string, afterBackupRemoval func() error) error {
+	if err := os.RemoveAll(filepath.Join(root, backupDir)); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(filepath.Join(root, backupDir)); err != nil {
+	if afterBackupRemoval != nil {
+		if err := afterBackupRemoval(); err != nil {
+			return err
+		}
+	}
+	if err := os.Remove(filepath.Join(root, journalFile)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil

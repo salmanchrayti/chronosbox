@@ -265,6 +265,23 @@ func (tx *Transaction) Diff() ([]snapshot.Change, error) {
 // the baseline. Each filesystem operation is recoverable on an ordinary
 // returned error, but the whole-tree update is not crash-atomic.
 func (tx *Transaction) Commit() error {
+	return tx.commitWithHooks(nil)
+}
+
+// commitHooks expose durable transition boundaries to deterministic tests.
+// Hooks model abrupt process interruption: their errors deliberately bypass
+// ordinary in-process rollback and leave persistent artifacts for Recover.
+type commitHooks struct {
+	afterJournalCreate   func() error
+	afterBackupSync      func(int) error
+	afterOperationRecord func(int) error
+	afterSourceMutation  func(int) error
+	afterCommittedMarker func() error
+	afterMetadataSave    func() error
+	afterBackupCleanup   func() error
+}
+
+func (tx *Transaction) commitWithHooks(hooks *commitHooks) error {
 	if tx.Metadata.State != active {
 		return fmt.Errorf("transaction is %s", tx.Metadata.State)
 	}
@@ -293,14 +310,24 @@ func (tx *Transaction) Commit() error {
 	if err != nil {
 		return fmt.Errorf("inspect staged changes: %w", err)
 	}
-	if err := applyChanges(tx.Metadata.Source, tx.Worktree, tx.Root, changes); err != nil {
+	if err := applyChangesWithHooks(tx.Metadata.Source, tx.Worktree, tx.Root, changes, hooks); err != nil {
 		return fmt.Errorf("commit failed (applied operations were rolled back where possible): %w", err)
 	}
 	tx.Metadata.State = committed
 	if err := tx.save(); err != nil {
 		return fmt.Errorf("changes were applied and journaled as committed, but transaction state could not be saved: %w", err)
 	}
-	if err := cleanupJournal(tx.Root); err != nil {
+	if hooks != nil && hooks.afterMetadataSave != nil {
+		if err := hooks.afterMetadataSave(); err != nil {
+			return fmt.Errorf("simulated interruption after transaction metadata save: %w", err)
+		}
+	}
+	if err := cleanupJournalWithHook(tx.Root, func() error {
+		if hooks != nil && hooks.afterBackupCleanup != nil {
+			return hooks.afterBackupCleanup()
+		}
+		return nil
+	}); err != nil {
 		return fmt.Errorf("transaction committed but recovery journal cleanup failed: %w", err)
 	}
 	return nil
@@ -340,12 +367,18 @@ type undo struct {
 }
 
 func applyChanges(source, staged, workspace string, changes []snapshot.Change) error {
-	return applyChangesWithHook(source, staged, workspace, changes, nil)
+	return applyChangesWithHooks(source, staged, workspace, changes, nil)
 }
 
-// applyChangesWithHook exposes a test-only interruption point after each
-// applied path. A non-nil hook error deliberately leaves the journal intact.
+// applyChangesWithHook preserves the original test seam for interruptions after
+// each source path has been changed.
 func applyChangesWithHook(source, staged, workspace string, changes []snapshot.Change, afterApply func(int) error) error {
+	return applyChangesWithHooks(source, staged, workspace, changes, &commitHooks{afterSourceMutation: afterApply})
+}
+
+// applyChangesWithHooks exposes persistence boundaries to deterministic tests.
+// Hook errors deliberately bypass ordinary rollback, as if the process stopped.
+func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.Change, hooks *commitHooks) error {
 	journalPath := filepath.Join(workspace, journalFile)
 	journal, err := os.OpenFile(journalPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -357,6 +390,11 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 	}
 	if err := journal.Close(); err != nil {
 		return err
+	}
+	if hooks != nil && hooks.afterJournalCreate != nil {
+		if err := hooks.afterJournalCreate(); err != nil {
+			return err
+		}
 	}
 
 	ordered := append([]snapshot.Change(nil), changes...)
@@ -412,6 +450,7 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 		mode    os.FileMode
 		modTime int64
 		depth   int
+		index   int
 	}
 	var modes []pendingMode
 	backupRoot := filepath.Join(workspace, backupDir)
@@ -446,19 +485,29 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 			if err := syncBackup(u.backup); err != nil {
 				return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
 			}
+			if hooks != nil && hooks.afterBackupSync != nil {
+				if err := hooks.afterBackupSync(i); err != nil {
+					return err
+				}
+			}
 		}
 		if err := appendJournal(workspace, journalRecord{Type: "operation", Path: change.Path, Backup: backupName, Existed: u.existed}); err != nil {
 			return rollbackWithJournal(source, workspace, undoLog[:len(undoLog)-1], err)
 		}
+		if hooks != nil && hooks.afterOperationRecord != nil {
+			if err := hooks.afterOperationRecord(i); err != nil {
+				return err
+			}
+		}
 		if change.After != nil && change.Before != nil && change.Before.Kind == snapshot.Directory && change.After.Kind == snapshot.Directory {
-			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path)})
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path), index: i})
 			continue
 		}
 		if change.After != nil && change.After.Kind == snapshot.Directory && (change.Before == nil || change.Before.Kind != snapshot.Directory) {
 			if err := os.Mkdir(target, 0o700); err != nil {
 				return rollbackWithJournal(source, workspace, undoLog, err)
 			}
-			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path)})
+			modes = append(modes, pendingMode{path: target, mode: change.After.Mode, modTime: change.After.ModTime, depth: depth(change.Path), index: i})
 			continue
 		}
 		if u.existed {
@@ -479,8 +528,8 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 				return rollbackWithJournal(source, workspace, undoLog, err)
 			}
 		}
-		if afterApply != nil {
-			if err := afterApply(i); err != nil {
+		if hooks != nil && hooks.afterSourceMutation != nil {
+			if err := hooks.afterSourceMutation(i); err != nil {
 				return err
 			}
 		}
@@ -495,9 +544,19 @@ func applyChangesWithHook(source, staged, workspace string, changes []snapshot.C
 		if err := os.Chtimes(item.path, stamp, stamp); err != nil {
 			return rollbackWithJournal(source, workspace, undoLog, err)
 		}
+		if hooks != nil && hooks.afterSourceMutation != nil {
+			if err := hooks.afterSourceMutation(item.index); err != nil {
+				return err
+			}
+		}
 	}
 	if err := appendJournal(workspace, journalRecord{Type: "committed"}); err != nil {
 		return rollbackWithJournal(source, workspace, undoLog, err)
+	}
+	if hooks != nil && hooks.afterCommittedMarker != nil {
+		if err := hooks.afterCommittedMarker(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
