@@ -7,6 +7,12 @@ current commit behavior and does not enable automatic merging. The current
 implementation remains fail-closed: if the source differs from the transaction
 baseline, `chronos commit` refuses to apply any staged changes.
 
+The transaction package now exposes a read-only `PreviewConflicts` operation. It
+classifies ours-only, theirs-only, identical, concurrent, and parent/descendant
+structural changes while holding the existing cooperative source/workspace
+locks. It does not write to the source, baseline, or worktree. The CLI does not
+yet expose this API, and the preview is not an apply plan or a merge operation.
+
 ## The three trees
 
 A transaction has three relevant snapshots:
