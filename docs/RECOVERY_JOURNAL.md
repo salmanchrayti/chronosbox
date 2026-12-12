@@ -141,9 +141,11 @@ must stop and preserve the workspace so an operator can investigate it.
   before attempting another commit.
 - Do not delete, rename, or hand-edit `recovery.jsonl` or
   `recovery-backups/` while recovery is pending.
-- Do not run commit and recovery concurrently, and do not allow other processes
-  to write to the source tree during commit or recovery. The current engine
-  does not enforce cooperative source/workspace locks.
+- `Begin`, `Commit`, `Recover`, and `Rollback` acquire cooperative OS advisory
+  locks in source-before-workspace order. Workspace-only operations (`Open`,
+  `Diff`, and `Run`) acquire the workspace lock.
+- These locks coordinate cooperating ChronosBox processes only. External
+  programs that ignore the lock protocol can still modify the source tree.
 - Keep an independent backup of important source data. The journal is not a
   substitute for backups or a guarantee against power loss or storage failure.
 
@@ -154,11 +156,15 @@ does not enforce a separately versioned journal schema. It ignores an
 unterminated final fragment, but does not provide checksums or sequence numbers
 for complete records. The writer flushes the journal file and regular backup
 files, but does not guarantee durable directory-entry updates on every
-platform. The transaction engine now enforces cooperative OS advisory locks for the
-supported CI platforms. Exhaustive crash/failure injection at every persistence
-boundary remains outstanding.
+platform. Deterministic interruption tests cover the commit protocol's
+observable persistence transitions: journal creation, backup flush, operation
+record flush, source mutation, committed marker, transaction metadata save, and
+backup/journal cleanup. These tests model process interruption; they do not
+simulate storage-controller lies, power loss, torn sectors, or directory-entry
+durability on every filesystem.
 
-These gaps must be addressed and tested before strengthening the documented
-durability or atomicity guarantees. The next implementation work should add
-failure-injection tests around each ordering boundary before changing commit
-semantics.
+These gaps must be addressed before strengthening the documented
+durability or atomicity guarantees. Journal checksums/sequence numbers, strict
+versioned schemas, and portable directory-entry durability remain future work.
+The interruption hooks are internal test seams and do not alter the public
+transaction API.
