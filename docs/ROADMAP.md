@@ -43,7 +43,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Specify journal states and recovery invariants before changing commit behavior ([recovery journal specification](RECOVERY_JOURNAL.md); implementation behavior and known durability gaps documented)
 - [x] Add cooperative source/workspace locking with platform-specific tests
 - [x] Add deterministic process-interruption tests at journal creation, backup flush, operation-record flush, source mutation, committed marker, metadata save, and cleanup boundaries
-- [ ] Define conflict detection and three-way merge behavior
+- [x] Specify conflict classification and three-way merge policy ([design and implementation contract](CONFLICTS_AND_MERGE.md); implementation remains pending)
 - [ ] Add stable JSON schemas and documented exit codes
 - [ ] Add a guided chronos try workflow only after the underlying API is stable
 
