@@ -263,4 +263,3 @@ func syncBackup(path string) error {
 	defer file.Close()
 	return file.Sync()
 }
-
