@@ -15,7 +15,7 @@ import (
 // path-based operation that is documented as weaker (see docs/RECOVERY_JOURNAL.md).
 var errAnchorUnsupported = errors.New("descriptor-anchored operation unsupported on this platform")
 
-// sourceRoot performs recovery mutations of the source tree through an os.Root
+// sourceRoot performs commit, in-process rollback, and recovery mutations of the source tree through an os.Root
 // opened once on the source directory. The kernel (or, on Windows, the handle
 // API) then guarantees that no operation can resolve outside the source root,
 // even if a non-cooperating process replaces a directory with a symlink after
