@@ -662,8 +662,9 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 }
 
 func rollbackWithJournal(source, workspace string, log []undo, cause error) error {
-	if err := rollback(source, log, cause); !errors.Is(err, cause) {
-		return err
+	rollbackErr := rollback(source, log, cause)
+	if rollbackErr != cause {
+		return rollbackErr
 	}
 	if err := appendJournal(workspace, journalRecord{Type: "rolled_back"}); err != nil {
 		return fmt.Errorf("%v; could not mark journal rolled back: %w", cause, err)
@@ -677,7 +678,7 @@ func rollbackWithJournal(source, workspace string, log []undo, cause error) erro
 func rollback(source string, log []undo, cause error) error {
 	src, err := openSourceRoot(source)
 	if err != nil {
-		return fmt.Errorf("%v; rollback could not open source root: %w", cause, err)
+		return fmt.Errorf("%w; rollback could not open source root: %w", cause, err)
 	}
 	defer src.Close()
 
@@ -709,7 +710,7 @@ func rollback(source string, log []undo, cause error) error {
 		}
 	}
 	if restoreErr != nil {
-		return fmt.Errorf("%v; rollback also failed: %w", cause, restoreErr)
+		return fmt.Errorf("%w; rollback also failed: %w", cause, restoreErr)
 	}
 	return cause
 }
