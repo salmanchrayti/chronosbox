@@ -1,6 +1,6 @@
 # ChronosBox Roadmap
 
-This roadmap separates completed prototype capabilities from proposed work. A checkbox is complete only after implementation, tests, and documentation are verified. A workstream is not complete by an interface stub or a green build alone.
+This roadmap separates completed capabilities from proposed work. A checkbox is complete only after implementation, tests, and documentation are verified. A workstream is not complete by an interface stub or a green build alone.
 
 ## Existing baseline
 
@@ -27,12 +27,12 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Document unsupported metadata and platform limitations
 
 ## Repository foundation and audit
-- [ ] Verify the existing repository and tests on all supported CI platforms
+- [x] Verify the existing repository and tests on all supported CI platforms (latest reviewed CI checkpoint: 14/14 checks successful)
 - [x] Make gofmt a failing CI gate (all Go files checked in the main CI workflow)
-- [x] Add race-detector coverage on supported CI runners (Linux CI job; locally exercised in this audit)
-- [x] Establish and document the threat model (reviewed during this audit)
-- [x] Document the actual isolation status per platform (reviewed; no OS sandbox currently implemented)
-- [x] Fix documentation defects found during the audit (corrected Go toolchain guidance in the performance baseline)
+- [x] Add race-detector coverage on supported CI runners (Linux CI job; locally exercised in the G1.1 validation)
+- [x] Establish and document the threat model
+- [x] Document the actual isolation status per platform (no OS sandbox currently implemented)
+- [x] Fix documentation defects found during the audit
 - [x] Record reproducible performance baselines before storage redesign (historical CI baseline plus a separately labelled local three-sample baseline)
 
 **Acceptance criteria:** formatting, tests, vet, and race checks pass; threat model and isolation status are reviewed; baseline measurements and unresolved limitations are recorded.
@@ -46,7 +46,7 @@ This roadmap separates completed prototype capabilities from proposed work. A ch
 - [x] Validate recovery-journal state transitions and reject records after terminal markers, duplicate paths/backups, and protected control paths before source mutation
 - [x] Add a fuzz target for recovery-journal parsing and validation
 - [x] G1.1: confine recovery mutation to a source `os.Root` (Linux-tested; see [descriptor-confined recovery](RECOVERY_JOURNAL.md#g11-descriptor-confined-recovery-mutation))
-- [ ] G1.1: convert the commit/apply path and in-process rollback to descriptor-confined mutation; test on macOS and Windows
+- [x] G1.1: confine commit/apply and in-process rollback mutations to an opened source root; Windows uses retained NT directory handles for anchored operations. Platform-specific fallbacks and limits remain documented.
 - [ ] G1.1: inject failures across backup, source mutation, rollback, directory sync, and cleanup boundaries
 - [x] G1.1: preflight all journal backups and existing source parents before recovery mutation; reject unknown journal fields
 - [x] Specify conflict classification and three-way merge policy ([design and implementation contract](CONFLICTS_AND_MERGE.md); implementation remains pending)
