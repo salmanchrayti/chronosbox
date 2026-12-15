@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.26 or newer" />
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg?logo=opensourceinitiative&logoColor=white" alt="MIT License" />
   <img src="https://github.com/salmanchrayti/chronosbox/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  <a href="https://gitdiagram.com/salmanchrayti/chronosbox?utm_source=readme&utm_medium=badge"><img src="https://gitdiagram.com/diagram-badge.svg" alt="View interactive ChronosBox architecture diagram" /></a>
 </p>
 
 ChronosBox is a Go-first CLI for creating a separate working copy, reviewing filesystem changes, and applying or discarding those changes.
@@ -45,6 +46,16 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 | Worktree command runner with optional clean environment | Implemented; not sandboxed |
 | Process supervision | Unix process groups and Windows Job Objects; Windows has a brief post-start assignment race |
 | OS isolation and network policy | Not implemented |
+
+## 🏗️ Architecture
+
+The diagram below summarizes the current project structure and the main relationships between its components. The Linux isolation area is shown as a prototype and should not be interpreted as a completed OS-enforced security boundary.
+
+<p align="center">
+  <img src="assets/diagrams/chronosbox-architecture.png" alt="ChronosBox architecture diagram" width="100%" />
+</p>
+
+Explore the interactive version: [ChronosBox on GitDiagram](https://gitdiagram.com/salmanchrayti/chronosbox?utm_source=readme&utm_medium=badge).
 
 ## 🔄 Transaction workflow
 
