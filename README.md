@@ -18,6 +18,22 @@ ChronosBox is a Go-first CLI for creating a separate working copy, reviewing fil
 
 > **Early development:** this is not a security sandbox. It does not yet provide OS-enforced filesystem or network isolation, or protection from hostile commands. Process supervision is best-effort and has documented platform limits. Use only trusted code.
 
+## Demo — Real Windows Run
+
+The following screenshots document a real ChronosBox transaction on Windows: starting a transaction, reviewing filesystem changes, and committing the result.
+
+**1. Start a transaction**
+
+![ChronosBox transaction started](assets/screenshots/01-begin.jpeg)
+
+**2. Review filesystem changes**
+
+![ChronosBox filesystem diff](assets/screenshots/02-diff.jpeg)
+
+**3. Commit the transaction**
+
+![ChronosBox transaction committed](assets/screenshots/03-commit.jpeg)
+
 ## 🧭 Design invariants
 
 1. **No hard-link snapshots.** Writes to a staged file cannot mutate the source through a shared inode.
