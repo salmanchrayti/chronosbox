@@ -30,6 +30,10 @@ func anchoredSymlinkAt(_ *os.Root, _ string, _ string, dir *os.File, target, nam
 
 // anchoredChtimes sets the modification time of the open file or directory
 // itself; the /proc/self/fd magic link resolves to the open inode.
+func anchoredChtimesAt(_ *os.Root, _ string, _ string, f *os.File, mtime time.Time) error {
+	return anchoredChtimes(f, mtime)
+}
+
 func anchoredChtimes(f *os.File, mtime time.Time) error {
 	anchor := fmt.Sprintf("/proc/self/fd/%d", f.Fd())
 	if _, err := os.Stat(anchor); err != nil {
