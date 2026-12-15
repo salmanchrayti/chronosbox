@@ -1,119 +1,68 @@
-# ChronosBox engineering audit — 2026-12-12
+# ChronosBox engineering audit — 2026-12-15
 
 ## Scope and provenance
 
-This audit was performed against the supplied `chronosbox-main(1).zip` archive, extracted into a separate working directory. The archive contains 90 entries, 47 Go source files, and 20 Go test files. It does not contain `.git` metadata, so this copy has no verifiable commit history or branch state. The uploaded archive was preserved unchanged.
+This checkpoint reviews the live GitHub repository `salmanchrayti/chronosbox` on its default branch and the merged G1.1 hardening pull request (#2), rather than treating an earlier ZIP archive as the current source of truth.
 
-The audit environment is Linux/amd64 with Go 1.23.2. The repository README currently states Go 1.26 or newer, and CI tests Go 1.26.x and 1.27.x. Consequently, local results below are useful source-level checks but do not substitute for the declared CI toolchain matrix.
+The repository is at the documentation-alignment checkpoint following the merged G1.1 work. The CI workflow declares Go 1.25.x, 1.26.x, and 1.27.x on Ubuntu, macOS, and Windows. The latest reviewed Actions checkpoint reported 14/14 checks successful. The G1.1 changes were also validated locally with Go 1.26.12 using the commands listed below.
+
+This is a repository-state review, not an independent security audit, formal verification, or power-loss durability certification.
 
 ## Architecture inventory
 
 - `cmd/chronos`: CLI entry point, command behavior, end-to-end and exit-code tests.
 - `internal/snapshot`: tree copying, Linux reflink support, scanning, ignore rules, hashing, and diff generation.
 - `internal/manifest`: deterministic manifest representation and tests.
-- `internal/transaction`: transaction lifecycle, metadata, recovery journal, locks, command process supervision, conflict preview, and interruption tests.
+- `internal/transaction`: transaction lifecycle, metadata, recovery journal, source-root-confined mutation, locks, process supervision, conflict preview, and interruption tests.
 - `internal/isolation`: Linux namespace bootstrap and Landlock prototypes plus non-Linux stubs; these prototypes are not integrated into a workload sandbox.
 - `schemas`: versioned JSON schema artifacts and validation tests.
-- `.github/workflows`: cross-platform CI, formatting/recovery check, Linux isolation capability probes, namespace prototype tests, and vulnerability scanning.
+- `.github/workflows`: cross-platform CI, formatting/recovery checks, Linux isolation capability probes, namespace prototype tests, and vulnerability scanning.
 - `docs`: CLI contract, conflict/merge contract, dependency security, isolation, Linux prototypes/design, locking, manifest, performance baseline, recovery journal, roadmap, threat model, and transaction format.
 
-## Baseline and verification results
+## Reviewed validation evidence
 
-| Check | Result | Notes |
+| Check | Evidence | Result |
 |---|---|---|
-| `go test ./...` | PASS | All six packages passed. |
-| `go vet ./...` | PASS | No diagnostics. |
-| `go test -race ./...` | PASS | All six packages passed on Linux/amd64. |
-| `go build ./...` | PASS | Native Linux build. |
-| `gofmt -l .` before repair | FAIL | Eleven Go files required formatting. |
-| `gofmt -l .` after repair | PASS | No unformatted Go files remain. |
-| Cross-build `windows/amd64` | PASS | `CGO_ENABLED=0 go build ./...`; compilation only. |
-| Cross-build `darwin/amd64` | PASS | `CGO_ENABLED=0 go build ./...`; compilation only. |
-| Cross-build `darwin/arm64` | PASS | `CGO_ENABLED=0 go build ./...`; compilation only. |
-| Cross-build `linux/arm64` | PASS | `CGO_ENABLED=0 go build ./...`; compilation only. |
-| Linux isolation package tests | PASS with one SKIP | Landlock enforcement test skipped because the running kernel/container returned `function not implemented` for the Landlock ABI query. |
-| Shell syntax | PASS | `.github/scripts/probe-linux-isolation.sh` passed `bash -n`. |
-| Workflow YAML parsing | PASS | All five workflow YAML files parsed with PyYAML. |
-| JSON schema syntax | PASS | All schema JSON files parsed. |
-| Benchmark smoke / three samples | PASS | Results recorded in `PERFORMANCE_BASELINE.md`; environment-specific only. |
+| Cross-platform CI | Latest reviewed Actions checkpoint | 14/14 checks successful |
+| CI Go matrix | Ubuntu, macOS, Windows × Go 1.25.x, 1.26.x, 1.27.x | Configured in `.github/workflows/ci.yml` |
+| `go test -count=1 ./...` | G1.1 local validation with Go 1.26.12 | PASS |
+| `go vet ./...` | G1.1 local validation with Go 1.26.12 | PASS |
+| `go build ./...` | G1.1 local validation with Go 1.26.12 | PASS |
+| `go test -race -count=1 ./...` | G1.1 local validation with Go 1.26.12 | PASS |
+| `govulncheck@v1.1.4 ./...` | G1.1 local validation | No vulnerabilities reported |
+| Formatting | G1.1 local validation | No files required formatting |
 
-Cross-compilation does not establish runtime behavior on Windows or macOS. No hosted GitHub Actions run was triggered from this archive, and no live remote repository state was inferred.
+The CI matrix is runtime testing on its hosted operating systems; it is stronger evidence than cross-compilation alone. These results are still bounded by the specific test coverage and hosted-runner environments.
 
-## Findings
+## G1.1 transaction hardening reviewed
 
-### Addressed in this audit
+The merged G1.1 work extends source-root confinement to commit/apply and in-process rollback, in addition to recovery. The source tree is opened once as an `os.Root`; source mutations are routed through that root, and protected control directories are rejected. Windows uses retained NT directory handles for anchored operations. Linux uses descriptor-anchored operations where supported.
 
-1. Eleven Go files were formatted with `gofmt`.
-2. The main CI formatting step previously checked only Go files changed relative to a base commit and contained unnecessary index manipulation. It now checks every Go file with `gofmt -l .`, making formatting a direct, repository-wide failing gate.
-3. The performance baseline's reproduction guidance said the current pinned Go toolchain was 1.22.x, while README and CI specify Go 1.26+ and a 1.26.x/1.27.x matrix. The documentation now distinguishes the `go.mod` compatibility directive from the CI toolchain matrix.
-4. A local three-sample benchmark observation was added separately from historical GitHub-hosted measurements.
-5. Recovery now validates the journal's append-only state machine before changing the source: terminal markers must be final; duplicate operation paths and backup references, protected control paths, malformed operation/backup fields, and records after a terminal marker are rejected. Tests cover these cases and verify an invalid journal is rejected before source mutation.
-6. Added a fuzz target for journal parsing/validation; a three-second fuzz run completed 1,799 executions without a crash or newly discovered input.
-7. Roadmap checkboxes were updated only for work inspected or executed in this audit.
+The implementation deliberately retains documented platform limits. On platforms or environments where an anchored symlink or modification-time operation is unsupported, fallback behavior may remain path-based after parent validation; Windows fails closed for those unsupported anchored operations. Backup-source reads and staged-workspace reads are not claimed to be protected against a hostile concurrent writer. The transaction workspace remains outside the hostile-writer model.
 
-### Important remaining risks and gaps
+The merged change includes adversarial tests for directory replacement and source-root escape prevention. The local G1.1 validation passed the full Go test suite, vet, build, race detector, and govulncheck as recorded above.
+
+## Current findings and limitations
 
 1. **No OS-enforced command sandbox is implemented.** The command runner's working directory is not a security boundary. Filesystem, network, credential, and resource confinement remain unimplemented.
-2. **Landlock is a prototype, not an integrated execution restriction.** Its enforcement test could not run in this environment because the kernel/container does not expose the required interface.
+2. **Landlock is a prototype, not an integrated execution restriction.** Availability and enforcement depend on kernel and runner policy.
 3. **Linux namespace bootstrap is a non-executing experiment.** It must not be described as a sandbox.
-4. **Commit is not crash-atomic.** The journal supports explicit recovery, but source files may be partially updated until recovery completes; directory-entry durability is not guaranteed uniformly.
+4. **Commit is not crash-atomic.** The journal supports explicit recovery, but source files may be partially updated until recovery completes. Directory-entry durability and power-loss behavior are not uniform guarantees across supported filesystems.
 5. **External writers are not serialized by cooperative locks.** Advisory/cooperative locking does not eliminate races with non-cooperating processes.
-6. **Windows Job Object assignment has a documented post-start race.** A child may spawn a descendant before assignment.
-7. **Platform runtime verification remains outstanding.** Windows and macOS were cross-compiled here, not executed on their native operating systems.
-8. **Declared Go versions were not available locally.** Tests ran with Go 1.23.2, not the README/CI Go 1.26.x and 1.27.x matrix.
-9. **Vulnerability scanning was not run locally.** The repository's pinned `govulncheck` CI workflow was inspected, but this audit did not claim a fresh vulnerability-database scan.
-10. The supplied archive has no `.git` directory; a proper development branch and a source-history-aware diff require the actual Git repository or a clone.
+6. **Descriptor confinement is not a claim that every filesystem operation is handle-relative on every OS.** The documented platform-specific fallbacks and residual windows remain relevant.
+7. **Windows Job Object assignment has a documented post-start race.** A child may spawn a descendant before assignment.
+8. **Failure injection remains incomplete.** Deterministic process-interruption tests and journal-append failure tests exist, but systematic injected failures across backup creation, source mutation, rollback, directory sync, and cleanup are still required.
+9. **No independent security review has been completed.** Automated checks and project tests do not replace external review.
 
-## Current gate assessment
+## Gate assessment
 
-- **G0 — Foundation:** PARTIALLY VERIFIED. Formatting, Linux tests, vet, race checks, native build, schema parsing, workflow syntax, and a local benchmark record pass. Native Windows/macOS runtime checks and execution on the declared Go matrix remain outstanding.
-- **G1 — Transaction integrity:** IN PROGRESS, NOT ACCEPTED. Journal transition validation, adversarial tests, and a parser/validator fuzz target are implemented; the documented durability limitations remain, and additional invariant review and fault-injection coverage are still required before claiming stronger guarantees.
-- **G2 — Isolation:** NOT ACCEPTED. The current implementation is explicitly not a sandbox.
-- **G3 — Performance:** BASELINE RECORDED; optimization work not started.
-- **G4 — Integration:** NOT STARTED. Public Go API, MCP server, and GitHub Action are not implemented.
-- **G5 — Release:** NOT STARTED. Signed artifacts, SBOM, provenance, and independent security review are outstanding.
+- **Repository foundation — VERIFIED at the reviewed CI checkpoint.** Cross-platform checks, formatting, vet, tests, and Linux race coverage passed in the reviewed evidence.
+- **G1 — IN PROGRESS, NOT ACCEPTED.** G1.1 source-root confinement has advanced, but comprehensive filesystem-boundary failure injection and the documented durability limitations remain.
+- **G2 — NOT ACCEPTED.** The current implementation is explicitly not a sandbox.
+- **G3 — BASELINE RECORDED.** Further storage and diff optimization work remains.
+- **G4 — NOT STARTED.** Public Go API, MCP server, and GitHub Action are not implemented.
+- **G5 — NOT STARTED.** Signed artifacts, SBOM, provenance, release automation, and independent security review remain outstanding.
 
 ## Next engineering priority
 
-Proceed to G1 by auditing transaction state transitions, journal ordering/durability, path handling, backup restoration, and interruption behavior. Preserve the current documented limitations; do not broaden crash-consistency claims until the relevant guarantees are demonstrated on supported filesystems and operating systems.
-
-## G1 follow-up verification (checkpoint hardening)
-
-- [x] Metadata writes detect zero-length short writes and sync the temporary
-  file before replacement; POSIX workspace-directory sync follows replacement.
-- [x] Journal creation and backup-directory creation request workspace-directory
-  synchronization; backup directory entries are synchronized recursively on
-  platforms supporting directory sync.
-- [x] Commit mutations and rollback/recovery restoration synchronize affected
-  source parent directories where supported.
-- [ ] Replace path-based source traversal with descriptor-relative operations
-  to close TOCTOU symlink races.
-- [ ] Add injectable failures for every OS persistence primitive (write, file
-  sync, close, rename/replace, directory sync) rather than relying only on
-  process-interruption hooks.
-- [ ] Verify native Windows and macOS runtime behavior and power-loss semantics
-  on representative filesystems. Cross-compilation alone is not runtime proof.
-- [ ] Add a versioned/checksummed journal format and strict duplicate-key/
-  unknown-field validation before changing the on-disk format.
-
-The checked items describe code paths present in this checkpoint; they do not
-mean G1 has passed its acceptance gate.
-
-## G1.1 implementation checkpoint
-
-The G1.1 work in this checkpoint adds a read-only recovery preflight that checks
-all referenced backup objects and existing source parent components before
-any source mutation. Recovery also rejects unknown JSON fields and trailing
-JSON values in complete journal lines. Journal append persistence is factored
-behind a small internal interface, with deterministic tests for short writes,
-write failures, sync failures, and close failures. Additional tests verify
-that a missing backup and an observed symlink parent are rejected without
-changing the protected source/outside file.
-
-This does not complete G1.1. The remaining path-based validation/use race is
-not closed; there is no full descriptor-relative source mutation layer. The
-failure-injection seam covers journal append only, not every requested
-filesystem boundary. Full backup/source mutation/rollback/cleanup failure
-injection and actual macOS/Windows runtime verification remain outstanding.
-The ZIP input contains no Git metadata, so no branch or commit history can be
-verified or created from its provenance.
+Complete systematic failure injection across backup, source mutation, in-process rollback, directory synchronization, and cleanup boundaries. Preserve the current security and durability caveats. Do not claim whole-tree crash atomicity or hostile-command containment unless implementation and platform-specific tests establish those guarantees.

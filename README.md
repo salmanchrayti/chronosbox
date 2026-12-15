@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.26 or newer" />
+  <img src="https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.25 or newer" />
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg?logo=opensourceinitiative&logoColor=white" alt="MIT License" />
   <img src="https://github.com/salmanchrayti/chronosbox/actions/workflows/ci.yml/badge.svg" alt="CI" />
   <a href="https://gitdiagram.com/salmanchrayti/chronosbox?utm_source=readme&utm_medium=badge"><img src="https://gitdiagram.com/diagram-badge.svg" alt="View interactive ChronosBox architecture diagram" /></a>
@@ -133,7 +133,6 @@ On Linux, regular files are cloned with the filesystem `FICLONE` reflink ioctl w
 
 Snapshots and commits preserve regular-file and directory permission bits and modification times. Diffs report timestamp-only changes as modifications. Directory timestamps are restored after their children are copied or committed. Results are sorted by relative path. `.git` and `.chronosbox` control directories are excluded. With `--unified`, regular UTF-8 text changes also show a unified patch. Binary files, invalid UTF-8, files over 1 MiB, and inputs whose line-diff matrix would exceed the work limit retain the ordinary path/hash summary instead. This bounded implementation avoids unbounded memory and CPU use; it currently emits a whole-file hunk rather than context-trimmed hunks.
 
-
 ## 🧹 Ignore rules and large trees
 
 A root-level `.chronosignore` file can keep generated or irrelevant paths out of snapshots and diffs:
@@ -156,7 +155,7 @@ Versioned JSON schemas and the stable CLI exit-status contract are documented in
 
 ## 🧪 Development
 
-Requirements: Go 1.26 or newer.
+Requirements: Go 1.25 or newer (the minimum version declared by `go.mod`).
 
 ```sh
 go test ./...
