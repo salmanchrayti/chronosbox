@@ -183,3 +183,210 @@ func TestSourceRootRestoreRefusesExistingTarget(t *testing.T) {
 		t.Fatalf("existing file clobbered: %q", got)
 	}
 }
+
+func TestSourceRootBackupObjectFidelity(t *testing.T) {
+	src, dir, _ := newSourceRootFixture(t)
+	if err := os.Mkdir(filepath.Join(dir, "tree"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	mtime := time.Date(2021, 2, 3, 4, 5, 6, 700, time.UTC)
+	file := filepath.Join(dir, "tree", "exec.sh")
+	if err := os.WriteFile(file, []byte("#!/bin/sh\n"), 0o751); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o751); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("exec.sh", filepath.Join(dir, "tree", "link")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, "tree"), mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := src.root.Lstat("tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "backup")
+	if err := src.backupObject("tree", backup, info); err != nil {
+		t.Fatalf("backupObject: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(backup, "exec.sh"))
+	if err != nil || string(got) != "#!/bin/sh\n" {
+		t.Fatalf("backed-up file = %q, %v", got, err)
+	}
+	fileInfo, err := os.Lstat(filepath.Join(backup, "exec.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fileInfo.ModTime().Equal(mtime) {
+		t.Errorf("backed-up file mtime = %v, want %v", fileInfo.ModTime(), mtime)
+	}
+	if runtime.GOOS != "windows" && fileInfo.Mode().Perm() != 0o751 {
+		t.Errorf("backed-up file mode = %v, want 0751", fileInfo.Mode().Perm())
+	}
+	if target, err := os.Readlink(filepath.Join(backup, "link")); err != nil || target != "exec.sh" {
+		t.Errorf("backed-up symlink target = %q, %v", target, err)
+	}
+	dirInfo, err := os.Stat(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dirInfo.ModTime().Equal(mtime) {
+		t.Errorf("backed-up directory mtime = %v, want %v", dirInfo.ModTime(), mtime)
+	}
+}
+
+func TestSourceRootRemoveAllProtectsControlDirectories(t *testing.T) {
+	src, dir, _ := newSourceRootFixture(t)
+
+	protected := []string{
+		".git/config",
+		".chronosbox/state",
+	}
+
+	for _, rel := range protected {
+		t.Run(rel, func(t *testing.T) {
+			fullPath := filepath.Join(dir, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(fullPath, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := src.removeAll(rel); err == nil {
+				t.Fatal("removeAll unexpectedly removed a protected path")
+			}
+
+			got, err := os.ReadFile(fullPath)
+			if err != nil {
+				t.Fatalf("protected file was removed: %v", err)
+			}
+			if string(got) != "keep" {
+				t.Fatalf("protected file content = %q, want keep", got)
+			}
+		})
+	}
+}
+
+func TestSourceRootRemoveAllProtectsNestedControlDirectories(t *testing.T) {
+	src, dir, _ := newSourceRootFixture(t)
+
+	for _, control := range []string{".git", ".chronosbox"} {
+		t.Run(control, func(t *testing.T) {
+			tree := filepath.Join(dir, "tree")
+			protected := filepath.Join(tree, control)
+			if err := os.MkdirAll(protected, 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			marker := filepath.Join(protected, "marker")
+			if err := os.WriteFile(marker, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := src.removeAll("tree"); err == nil {
+				t.Fatal("removeAll unexpectedly removed a tree containing a control directory")
+			}
+
+			got, err := os.ReadFile(marker)
+			if err != nil {
+				t.Fatalf("control directory marker was removed: %v", err)
+			}
+			if string(got) != "keep" {
+				t.Fatalf("marker content = %q, want keep", got)
+			}
+		})
+	}
+}
+
+// TestSourceRootRemoveAllPreflightsBeforeDeleting verifies that a protected
+// control directory prevents deletion of every entry in the target tree.
+func TestSourceRootRemoveAllPreflightsBeforeDeleting(t *testing.T) {
+	src, dir, _ := newSourceRootFixture(t)
+
+	tree := filepath.Join(dir, "tree")
+	if err := os.MkdirAll(filepath.Join(tree, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	ordinary := filepath.Join(tree, "a-ordinary-file.txt")
+	if err := os.WriteFile(ordinary, []byte("preserve"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	marker := filepath.Join(tree, ".git", "marker")
+	if err := os.WriteFile(marker, []byte("protected"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := src.removeAll("tree"); err == nil {
+		t.Fatal("removeAll unexpectedly removed a tree containing .git")
+	}
+
+	got, err := os.ReadFile(ordinary)
+	if err != nil {
+		t.Fatalf("ordinary file was partially removed: %v", err)
+	}
+	if string(got) != "preserve" {
+		t.Fatalf("ordinary file content = %q, want preserve", got)
+	}
+
+	got, err = os.ReadFile(marker)
+	if err != nil {
+		t.Fatalf("protected marker was removed: %v", err)
+	}
+	if string(got) != "protected" {
+		t.Fatalf("marker content = %q, want protected", got)
+	}
+}
+
+func TestSourceRootDirectorySymlinkBackupAndRestore(t *testing.T) {
+	src, dir, _ := newSourceRootFixture(t)
+	if err := os.Mkdir(filepath.Join(dir, "target-directory"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(dir, "directory-link")
+	if err := os.Symlink("target-directory", linkPath); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	info, err := src.root.Lstat("directory-link")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" && !isDirectorySymlink(info) {
+		t.Fatalf("Windows did not report directory-symlink attribute: %#v", info.Sys())
+	}
+
+	backup := filepath.Join(t.TempDir(), "directory-link-backup")
+	if err := src.backupObject("directory-link", backup, info); err != nil {
+		t.Fatalf("backupObject: %v", err)
+	}
+	backupInfo, err := os.Lstat(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" && !isDirectorySymlink(backupInfo) {
+		t.Fatalf("backup lost directory-symlink type: %#v", backupInfo.Sys())
+	}
+
+	if err := src.restoreObject(backup, "restored-directory-link", backupInfo); err != nil {
+		t.Fatalf("restoreObject: %v", err)
+	}
+	restoredInfo, err := os.Lstat(filepath.Join(dir, "restored-directory-link"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" && !isDirectorySymlink(restoredInfo) {
+		t.Fatalf("restore lost directory-symlink type: %#v", restoredInfo.Sys())
+	}
+	if target, err := os.Readlink(filepath.Join(dir, "restored-directory-link")); err != nil || target != "target-directory" {
+		t.Fatalf("restored symlink target = %q, %v", target, err)
+	}
+}

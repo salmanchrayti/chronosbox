@@ -2,8 +2,10 @@ package transaction
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -584,5 +586,228 @@ func TestCleanupJournalPreservesDecisionRecordUntilBackupsRemoved(t *testing.T) 
 	}
 	if hasJournal(root) {
 		t.Fatal("journal was not removed after cleanup retry")
+	}
+}
+
+func TestValidateSourcePathProtectsControlDirectories(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    string
+		wantErr bool
+	}{
+		{name: "ordinary file", path: "file.txt"},
+		{name: "ordinary nested file", path: "src/main.go"},
+		{name: "git directory", path: ".git", wantErr: true},
+		{name: "git file", path: ".git/config", wantErr: true},
+		{name: "nested git directory", path: "nested/.git/config", wantErr: true},
+		{name: "case insensitive git", path: "nested/.GIT/config", wantErr: true},
+		{name: "chronosbox directory", path: ".chronosbox", wantErr: true},
+		{name: "chronosbox file", path: ".chronosbox/state", wantErr: true},
+		{name: "nested chronosbox directory", path: "nested/.chronosbox/state", wantErr: true},
+		{name: "case insensitive chronosbox", path: "nested/.ChronosBox/state", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateSourcePath(tt.path)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateSourcePath(%q) error = %v, wantErr %v", tt.path, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestApplyChangesRejectsProtectedPathBeforeAnySourceMutation(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "project")
+	workspace := filepath.Join(root, "tx")
+
+	if err := os.MkdirAll(filepath.Join(source, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, source, ".git/config", "original-config")
+
+	tx, err := Begin(source, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, tx.Worktree, "a.txt", "staged-content")
+
+	changes := []snapshot.Change{
+		{
+			Path:   "a.txt",
+			Status: snapshot.Added,
+			After: &snapshot.Entry{
+				Path: "a.txt",
+				Kind: snapshot.RegularFile,
+				Mode: 0o644,
+			},
+		},
+		{
+			Path:   "z/.git/config",
+			Status: snapshot.Added,
+			After: &snapshot.Entry{
+				Path: "z/.git/config",
+				Kind: snapshot.RegularFile,
+				Mode: 0o644,
+			},
+		},
+	}
+
+	err = applyChanges(source, tx.Worktree, tx.Root, changes)
+	if err == nil {
+		t.Fatal("expected protected path to be rejected")
+	}
+
+	if _, statErr := os.Lstat(filepath.Join(source, "a.txt")); !os.IsNotExist(statErr) {
+		t.Fatalf("ordinary file was modified before protected path rejection: %v", statErr)
+	}
+
+	got, readErr := os.ReadFile(filepath.Join(source, ".git", "config"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != "original-config" {
+		t.Fatalf("protected file changed: got %q", got)
+	}
+}
+
+type metadataSaveFaultFile struct {
+	*os.File
+	stage string
+	err   error
+	wrote bool
+}
+
+func (f *metadataSaveFaultFile) Chmod(mode os.FileMode) error {
+	if f.stage == "chmod" {
+		return f.err
+	}
+	return f.File.Chmod(mode)
+}
+
+func (f *metadataSaveFaultFile) Write(data []byte) (int, error) {
+	switch f.stage {
+	case "write":
+		return 0, f.err
+	case "short-write":
+		if !f.wrote {
+			f.wrote = true
+			return 1, nil
+		}
+		return 0, nil
+	default:
+		return f.File.Write(data)
+	}
+}
+
+func (f *metadataSaveFaultFile) Sync() error {
+	if f.stage == "sync" {
+		return f.err
+	}
+	return f.File.Sync()
+}
+
+func (f *metadataSaveFaultFile) Close() error {
+	err := f.File.Close()
+	if f.stage == "close" {
+		return f.err
+	}
+	return err
+}
+
+func TestSaveInjectsMetadataPersistenceFailures(t *testing.T) {
+	tests := []struct {
+		name          string
+		stage         string
+		wantNewOnDisk bool
+	}{
+		{name: "create temp", stage: "create"},
+		{name: "chmod", stage: "chmod"},
+		{name: "write", stage: "write"},
+		{name: "short write", stage: "short-write"},
+		{name: "file sync", stage: "sync"},
+		{name: "close", stage: "close"},
+		{name: "atomic replace", stage: "rename"},
+		// Rename has already committed the replacement when directory sync fails.
+		{name: "directory sync after replacement", stage: "directory-sync", wantNewOnDisk: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "source")
+			workspace := filepath.Join(root, "workspace")
+			if err := os.Mkdir(source, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := Begin(source, workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			metadataPath := filepath.Join(workspace, stateFile)
+			oldData := []byte("previous metadata contents")
+			if err := os.WriteFile(metadataPath, oldData, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			tx.Metadata.UpdatedAt = tx.Metadata.UpdatedAt.Add(time.Second)
+
+			injected := errors.New("injected metadata persistence failure")
+			ops := defaultMetadataSaveOps()
+			ops.createTemp = func(dir, pattern string) (metadataSaveFile, error) {
+				if tt.stage == "create" {
+					return nil, injected
+				}
+				file, createErr := os.CreateTemp(dir, pattern)
+				if createErr != nil {
+					return nil, createErr
+				}
+				return &metadataSaveFaultFile{File: file, stage: tt.stage, err: injected}, nil
+			}
+			if tt.stage == "rename" {
+				ops.rename = func(string, string) error { return injected }
+			}
+			if tt.stage == "directory-sync" {
+				ops.syncDir = func(string) error { return injected }
+			}
+
+			saveErr := tx.saveWithOps(ops)
+			if tt.stage == "short-write" {
+				if !errors.Is(saveErr, io.ErrShortWrite) {
+					t.Fatalf("saveWithOps error = %v, want %v", saveErr, io.ErrShortWrite)
+				}
+			} else if !errors.Is(saveErr, injected) {
+				t.Fatalf("saveWithOps error = %v, want injected error", saveErr)
+			}
+
+			got, readErr := os.ReadFile(metadataPath)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if tt.wantNewOnDisk {
+				if string(got) == string(oldData) {
+					t.Fatal("metadata replacement did not occur before directory sync failure")
+				}
+				var persisted Metadata
+				if err := json.Unmarshal(got, &persisted); err != nil {
+					t.Fatalf("replacement metadata is invalid: %v", err)
+				}
+				if persisted.ID != tx.Metadata.ID {
+					t.Fatalf("persisted metadata ID = %q, want %q", persisted.ID, tx.Metadata.ID)
+				}
+			} else if string(got) != string(oldData) {
+				t.Fatalf("metadata changed despite pre-replacement failure: %q", got)
+			}
+
+			matches, globErr := filepath.Glob(filepath.Join(workspace, stateFile+".tmp-*"))
+			if globErr != nil {
+				t.Fatal(globErr)
+			}
+			if len(matches) != 0 {
+				t.Fatalf("temporary metadata files were not cleaned up: %v", matches)
+			}
+		})
 	}
 }

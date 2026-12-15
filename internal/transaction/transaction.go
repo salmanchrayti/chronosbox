@@ -215,7 +215,43 @@ func openUnlocked(workspace string) (*Transaction, error) {
 	return tx, nil
 }
 
+// metadataSaveFile is the small file surface used by saveWithOps. Keeping this
+// interface narrow makes every metadata persistence boundary deterministic in tests.
+type metadataSaveFile interface {
+	io.Writer
+	Name() string
+	Chmod(os.FileMode) error
+	Sync() error
+	Close() error
+}
+
+type metadataSaveOps struct {
+	createTemp func(string, string) (metadataSaveFile, error)
+	remove     func(string) error
+	rename     func(string, string) error
+	syncDir    func(string) error
+}
+
+func defaultMetadataSaveOps() metadataSaveOps {
+	return metadataSaveOps{
+		createTemp: func(dir, pattern string) (metadataSaveFile, error) {
+			return os.CreateTemp(dir, pattern)
+		},
+		remove:  os.Remove,
+		rename:  os.Rename,
+		syncDir: syncDirectory,
+	}
+}
+
 func (tx *Transaction) save() error {
+	return tx.saveWithOps(defaultMetadataSaveOps())
+}
+
+func (tx *Transaction) saveWithOps(ops metadataSaveOps) error {
+	if ops.createTemp == nil || ops.remove == nil || ops.rename == nil || ops.syncDir == nil {
+		return fmt.Errorf("incomplete metadata save operations")
+	}
+
 	now := time.Now().UTC()
 	if tx.Metadata.Version == 0 {
 		tx.Metadata.Version = metadataVersion
@@ -242,7 +278,7 @@ func (tx *Transaction) save() error {
 	if err != nil {
 		return err
 	}
-	tmpFile, err := os.CreateTemp(tx.Root, stateFile+".tmp-*")
+	tmpFile, err := ops.createTemp(tx.Root, stateFile+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("create temporary transaction metadata: %w", err)
 	}
@@ -250,7 +286,7 @@ func (tx *Transaction) save() error {
 	keepTemp := false
 	defer func() {
 		if !keepTemp {
-			_ = os.Remove(tmp)
+			_ = ops.remove(tmp)
 		}
 	}()
 	if err := tmpFile.Chmod(0o600); err != nil {
@@ -268,11 +304,11 @@ func (tx *Transaction) save() error {
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("close temporary transaction metadata: %w", err)
 	}
-	if err := os.Rename(tmp, filepath.Join(tx.Root, stateFile)); err != nil {
+	if err := ops.rename(tmp, filepath.Join(tx.Root, stateFile)); err != nil {
 		return fmt.Errorf("replace transaction metadata: %w", err)
 	}
 	keepTemp = true
-	if err := syncDirectory(tx.Root); err != nil {
+	if err := ops.syncDir(tx.Root); err != nil {
 		return fmt.Errorf("sync transaction workspace after metadata replacement: %w", err)
 	}
 	return nil
@@ -426,14 +462,15 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 		}
 	}
 
-	// Keep one handle to the source root for the complete apply and any
-	// in-process rollback. Source mutations must never resolve through a
-	// separately revalidated absolute path.
-	src, err := openSourceRoot(source)
+	sourceTree, err := openSourceRoot(source)
 	if err != nil {
 		return rollbackWithJournal(source, workspace, nil, err)
 	}
-	defer src.Close()
+	defer sourceTree.Close()
+
+	fail := func(log []undo, cause error) error {
+		return rollbackWithJournalRoot(sourceTree, workspace, log, cause)
+	}
 
 	ordered := append([]snapshot.Change(nil), changes...)
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -456,34 +493,37 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 		return a.Path < b.Path
 	})
 
-	// Preflight directory removals before applying child deletions, preserving
-	// the protected-control-directory rule.
+	for _, change := range ordered {
+		if err := validateSourcePath(change.Path); err != nil {
+			return fail(nil, err)
+		}
+	}
+	// Preflight protected directory removals before changing any source path.
 	for _, change := range ordered {
 		if change.Before == nil || change.Before.Kind != snapshot.Directory ||
 			(change.After != nil && change.After.Kind == snapshot.Directory) {
 			continue
 		}
-		if err := validateRelativeRecoveryPath(change.Path); err != nil {
-			return rollbackWithSourceRoot(src, workspace, nil, err)
+		if err := validateSourcePath(change.Path); err != nil {
+			return fail(nil, err)
 		}
-		parentsExist, err := src.checkParents(change.Path, false)
+		parentsExist, err := sourceTree.checkParents(change.Path, false)
 		if err != nil {
-			return rollbackWithSourceRoot(src, workspace, nil, err)
+			return fail(nil, err)
 		}
 		if !parentsExist {
 			continue
 		}
-		info, err := src.root.Lstat(change.Path)
+		info, err := sourceTree.root.Lstat(change.Path)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue
 			}
-			return rollbackWithSourceRoot(src, workspace, nil, err)
+			return fail(nil, err)
 		}
 		if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-			target := filepath.Join(source, filepath.FromSlash(change.Path))
-			if err := rejectControlDirectories(target); err != nil {
-				return rollbackWithSourceRoot(src, workspace, nil, err)
+			if err := sourceTree.rejectControlDirectories(change.Path); err != nil {
+				return fail(nil, err)
 			}
 		}
 	}
@@ -499,53 +539,51 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 	var modes []pendingMode
 	backupRoot := filepath.Join(workspace, backupDir)
 	if err := os.Mkdir(backupRoot, 0o700); err != nil {
-		return rollbackWithSourceRoot(src, workspace, undoLog, err)
+		return fail(undoLog, err)
 	}
 	if err := syncDirectory(workspace); err != nil {
-		return rollbackWithSourceRoot(src, workspace, undoLog, fmt.Errorf("sync backup directory entry: %w", err))
+		return fail(undoLog, fmt.Errorf("sync backup directory entry: %w", err))
 	}
 
 	for i, change := range ordered {
-		if err := validateRelativeRecoveryPath(change.Path); err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
+		if err := validateSourcePath(change.Path); err != nil {
+			return fail(undoLog, err)
 		}
-		parentsExist, err := src.checkParents(change.Path, false)
+		parentsExist, err := sourceTree.checkParents(change.Path, false)
 		if err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
-		}
-		if !parentsExist {
-			return rollbackWithSourceRoot(src, workspace, undoLog,
-				fmt.Errorf("source parent is missing for %q", change.Path))
+			return fail(undoLog, err)
 		}
 
 		u := undo{path: change.Path, backup: filepath.Join(backupRoot, fmt.Sprintf("%06d", i))}
-		info, statErr := src.root.Lstat(change.Path)
+		var info os.FileInfo
+		var statErr error
+		if parentsExist {
+			info, statErr = sourceTree.root.Lstat(change.Path)
+		} else {
+			statErr = os.ErrNotExist
+		}
 		if statErr == nil {
 			if info.IsDir() && info.Mode()&os.ModeSymlink == 0 &&
 				(change.After == nil || change.After.Kind != snapshot.Directory) {
-				target := filepath.Join(source, filepath.FromSlash(change.Path))
-				if err := rejectControlDirectories(target); err != nil {
-					return rollbackWithSourceRoot(src, workspace, undoLog, err)
+				if err := sourceTree.rejectControlDirectories(change.Path); err != nil {
+					return fail(undoLog, err)
 				}
 			}
 			u.existed = true
 			u.mode = info.Mode()
-			// The backup workspace is private to this transaction. Reading the
-			// source object here does not perform a source-tree mutation.
-			target := filepath.Join(source, filepath.FromSlash(change.Path))
-			if err := copyObject(target, u.backup, info); err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog, err)
+			if err := sourceTree.backupObject(change.Path, u.backup, info); err != nil {
+				return fail(undoLog, err)
 			}
 		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return rollbackWithSourceRoot(src, workspace, undoLog, statErr)
+			return fail(undoLog, statErr)
 		}
-		undoLog = append(undoLog, u)
 
+		undoLog = append(undoLog, u)
 		backupName := ""
 		if u.existed {
 			backupName = filepath.Join(backupDir, filepath.Base(u.backup))
 			if err := syncBackup(u.backup); err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog[:len(undoLog)-1], err)
+				return fail(undoLog[:len(undoLog)-1], err)
 			}
 			if hooks != nil && hooks.afterBackupSync != nil {
 				if err := hooks.afterBackupSync(i); err != nil {
@@ -554,7 +592,7 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 			}
 		}
 		if err := appendJournal(workspace, journalRecord{Type: "operation", Path: change.Path, Backup: backupName, Existed: u.existed}); err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog[:len(undoLog)-1], err)
+			return fail(undoLog[:len(undoLog)-1], err)
 		}
 		if hooks != nil && hooks.afterOperationRecord != nil {
 			if err := hooks.afterOperationRecord(i); err != nil {
@@ -570,41 +608,45 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 		}
 		if change.After != nil && change.After.Kind == snapshot.Directory &&
 			(change.Before == nil || change.Before.Kind != snapshot.Directory) {
-			if err := src.root.Mkdir(change.Path, 0o700); err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog, err)
+			parentsExist, err := sourceTree.checkParents(change.Path, false)
+			if err != nil {
+				return fail(undoLog, err)
+			}
+			if !parentsExist {
+				return fail(undoLog, fmt.Errorf("parent directory missing while creating %q", change.Path))
+			}
+			if err := sourceTree.root.Mkdir(change.Path, 0o700); err != nil {
+				return fail(undoLog, err)
 			}
 			modes = append(modes, pendingMode{path: change.Path, mode: change.After.Mode,
 				modTime: change.After.ModTime, depth: depth(change.Path), index: i})
-			if err := src.syncParent(change.Path); err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog,
-					fmt.Errorf("sync source parent after %q: %w", change.Path, err))
-			}
-			if hooks != nil && hooks.afterSourceMutation != nil {
-				if err := hooks.afterSourceMutation(i); err != nil {
-					return err
-				}
-			}
 			continue
 		}
 
 		if u.existed {
-			if err := src.removeAll(change.Path); err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog, err)
+			if err := sourceTree.removeAll(change.Path); err != nil {
+				return fail(undoLog, err)
 			}
 		}
 		if change.After != nil {
-			stagedPath := filepath.Join(staged, filepath.FromSlash(change.Path))
-			stagedInfo, err := os.Lstat(stagedPath)
+			src := filepath.Join(staged, filepath.FromSlash(change.Path))
+			info, err := os.Lstat(src)
 			if err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog, err)
+				return fail(undoLog, err)
 			}
-			if err := src.restoreObject(stagedPath, change.Path, stagedInfo); err != nil {
-				return rollbackWithSourceRoot(src, workspace, undoLog, err)
+			parentsExist, err := sourceTree.checkParents(change.Path, false)
+			if err != nil {
+				return fail(undoLog, err)
+			}
+			if !parentsExist {
+				return fail(undoLog, fmt.Errorf("parent directory missing while restoring %q", change.Path))
+			}
+			if err := sourceTree.restoreObject(src, change.Path, info); err != nil {
+				return fail(undoLog, err)
 			}
 		}
-		if err := src.syncParent(change.Path); err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog,
-				fmt.Errorf("sync source parent after %q: %w", change.Path, err))
+		if err := sourceTree.syncParent(change.Path); err != nil {
+			return fail(undoLog, fmt.Errorf("sync source parent after %q: %w", change.Path, err))
 		}
 		if hooks != nil && hooks.afterSourceMutation != nil {
 			if err := hooks.afterSourceMutation(i); err != nil {
@@ -616,33 +658,11 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 	// Apply restrictive directory modes only after all child paths are in place.
 	sort.Slice(modes, func(i, j int) bool { return modes[i].depth > modes[j].depth })
 	for _, item := range modes {
-		info, err := src.root.Lstat(item.path)
-		if err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
+		if err := sourceTree.setDirectoryMetadata(item.path, item.mode, time.Unix(0, item.modTime)); err != nil {
+			return fail(undoLog, err)
 		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return rollbackWithSourceRoot(src, workspace, undoLog,
-				fmt.Errorf("directory changed type before metadata update: %q", item.path))
-		}
-		dir, err := src.root.Open(item.path)
-		if err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
-		}
-		if err := dir.Chmod(item.mode); err != nil {
-			_ = dir.Close()
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
-		}
-		stamp := time.Unix(0, item.modTime)
-		if err := src.setTimes(dir, item.path, stamp); err != nil {
-			_ = dir.Close()
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
-		}
-		if err := dir.Close(); err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog, err)
-		}
-		if err := src.syncParent(item.path); err != nil {
-			return rollbackWithSourceRoot(src, workspace, undoLog,
-				fmt.Errorf("sync source parent after directory metadata update: %w", err))
+		if err := sourceTree.syncParent(item.path); err != nil {
+			return fail(undoLog, fmt.Errorf("sync source parent after directory metadata update: %w", err))
 		}
 		if hooks != nil && hooks.afterSourceMutation != nil {
 			if err := hooks.afterSourceMutation(item.index); err != nil {
@@ -651,7 +671,7 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 		}
 	}
 	if err := appendJournal(workspace, journalRecord{Type: "committed"}); err != nil {
-		return rollbackWithSourceRoot(src, workspace, undoLog, err)
+		return fail(undoLog, err)
 	}
 	if hooks != nil && hooks.afterCommittedMarker != nil {
 		if err := hooks.afterCommittedMarker(); err != nil {
@@ -662,60 +682,100 @@ func applyChangesWithHooks(source, staged, workspace string, changes []snapshot.
 }
 
 func rollbackWithJournal(source, workspace string, log []undo, cause error) error {
-	src, err := openSourceRoot(source)
-	if err != nil {
-		return fmt.Errorf("%w; rollback could not open source root: %w", cause, err)
+	if len(log) == 0 {
+		return finishRollbackJournal(workspace, cause)
 	}
-	defer src.Close()
-	return rollbackWithSourceRoot(src, workspace, log, cause)
+	sourceTree, err := openSourceRoot(source)
+	if err != nil {
+		return fmt.Errorf("%v; rollback could not open source root: %w", cause, err)
+	}
+	defer sourceTree.Close()
+	return rollbackWithJournalRoot(sourceTree, workspace, log, cause)
 }
 
-func rollbackWithSourceRoot(src *sourceRoot, workspace string, log []undo, cause error) error {
-	rollbackErr := rollback(src, log, cause)
-	if rollbackErr != cause {
-		return rollbackErr
+func rollbackWithJournalRoot(sourceTree *sourceRoot, workspace string, log []undo, cause error) error {
+	if err := rollbackOnRoot(sourceTree, log, cause); !errors.Is(err, cause) {
+		return err
 	}
+	return finishRollbackJournal(workspace, cause)
+}
+
+func finishRollbackJournal(workspace string, cause error) error {
 	if err := appendJournal(workspace, journalRecord{Type: "rolled_back"}); err != nil {
-		return fmt.Errorf("%w; could not mark journal rolled back: %w", cause, err)
+		return fmt.Errorf("%v; could not mark journal rolled back: %w", cause, err)
 	}
 	if err := cleanupJournal(workspace); err != nil {
-		return fmt.Errorf("%w; could not clean recovery journal: %w", cause, err)
+		return fmt.Errorf("%v; could not clean recovery journal: %w", cause, err)
 	}
 	return cause
 }
 
-func rollback(src *sourceRoot, log []undo, cause error) error {
+func rollback(source string, log []undo, cause error) error {
+	if len(log) == 0 {
+		return cause
+	}
+	sourceTree, err := openSourceRoot(source)
+	if err != nil {
+		return fmt.Errorf("%v; rollback could not open source root: %w", cause, err)
+	}
+	defer sourceTree.Close()
+	return rollbackOnRoot(sourceTree, log, cause)
+}
+
+func rollbackOnRoot(sourceTree *sourceRoot, log []undo, cause error) error {
 	var restoreErr error
 	for i := len(log) - 1; i >= 0; i-- {
 		u := log[i]
-		if err := validateRelativeRecoveryPath(u.path); err != nil {
-			if restoreErr == nil {
-				restoreErr = err
-			}
-			continue
+		parentsExist, err := sourceTree.checkParents(u.path, false)
+		if err == nil && parentsExist {
+			err = sourceTree.removeAll(u.path)
 		}
-		if err := src.removeAll(u.path); err != nil && restoreErr == nil {
+		if err != nil && restoreErr == nil {
 			restoreErr = err
-			continue
 		}
 		if u.existed {
-			info, err := os.Lstat(u.backup)
+			parentsExist, err = sourceTree.checkParents(u.path, true)
+			if err == nil && !parentsExist {
+				err = fmt.Errorf("could not create parent directories for rollback path %q", u.path)
+			}
 			if err == nil {
-				err = src.restoreObject(u.backup, u.path, info)
+				var info os.FileInfo
+				info, err = os.Lstat(u.backup)
+				if err == nil {
+					err = sourceTree.restoreObject(u.backup, u.path, info)
+				}
 			}
 			if err != nil && restoreErr == nil {
 				restoreErr = err
-				continue
 			}
 		}
-		if err := src.syncParent(u.path); err != nil && restoreErr == nil {
-			restoreErr = err
+		parentsExist, parentErr := sourceTree.checkParents(u.path, false)
+		if parentErr == nil && parentsExist {
+			parentErr = sourceTree.syncParent(u.path)
+		}
+		if parentErr != nil && restoreErr == nil {
+			restoreErr = parentErr
 		}
 	}
 	if restoreErr != nil {
-		return fmt.Errorf("%w; rollback also failed: %w", cause, restoreErr)
+		return fmt.Errorf("%v; rollback also failed: %w", cause, restoreErr)
 	}
 	return cause
+}
+
+func validateSourcePath(rel string) error {
+	if rel == "" || rel == "." || rel == ".." || filepath.IsAbs(rel) ||
+		strings.Contains(rel, "\\") || filepath.Clean(filepath.FromSlash(rel)) != filepath.FromSlash(rel) ||
+		strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "/") {
+		return fmt.Errorf("unsafe transaction path %q", rel)
+	}
+
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if strings.EqualFold(part, ".git") || strings.EqualFold(part, ".chronosbox") {
+			return fmt.Errorf("protected control path %q", rel)
+		}
+	}
+	return nil
 }
 
 func safeTarget(root, rel string) (string, error) {

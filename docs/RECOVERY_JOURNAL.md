@@ -230,36 +230,6 @@ hostile non-cooperating process. A process able to replace parent directories
 between validation and use can still race the path-based implementation.
 Descriptor-relative, no-follow mutation remains a required security task.
 
-## G1.1 descriptor-confined commit and in-process rollback
-
-The commit/apply path and its ordinary-error rollback now open the source
-directory once as an `os.Root` and route source-tree mutations through that
-handle. Target paths are validated in the portable journal format, parent
-components are checked through the root, removals are performed without
-following symlinks, and staged objects/backups are recreated relative to the
-root. Directory permissions, modification times, and parent-directory syncs
-also use the opened root wherever the platform helper supports them.
-
-The in-process undo log stores source-relative paths rather than absolute
-source paths. If a parent is replaced with a symlink during commit, a later
-mutation or rollback cannot use that link to reach outside the opened source
-root. If rollback cannot safely complete, the original error is retained and
-the journal and backups are left available for explicit recovery.
-
-The same platform limitation documented for recovery applies here: symlink
-creation and modification-time updates use a descriptor-anchored implementation
-on Linux when `/proc/self/fd` is available. On non-Linux platforms, or Linux
-without `/proc`, those operations fall back to path-based calls after parent
-validation and retain a residual TOCTOU window. Backup source reads and staged
-workspace reads remain path-based; the transaction workspace is outside the
-hostile-writer model. These changes do not provide whole-tree crash atomicity
-or uniform power-loss durability.
-
-Adversarial commit and in-process rollback tests have been added for parent
-replacement. Their cross-platform runtime results must be taken from the
-corresponding CI run; no platform guarantee should be inferred from a
-cross-compile alone.
-
 ## G1.1 descriptor-confined recovery mutation
 
 Recovery (`chronos recover` and automatic recovery) now mutates the source tree
