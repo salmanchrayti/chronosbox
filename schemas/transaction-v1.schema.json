@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/salmanchrayti/chronosbox/blob/main/schemas/transaction-v1.schema.json",
+  "title": "ChronosBox transaction metadata v1",
+  "description": "The transaction.json document persisted in a ChronosBox workspace.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "source", "state", "created_at", "updated_at"],
+  "properties": {
+    "version": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "description": "32 lowercase hexadecimal characters with UUIDv4 version and variant bits."
+    },
+    "source": { "type": "string", "minLength": 1, "description": "Absolute source directory path." },
+    "state": { "enum": ["active", "committed"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "committed_at": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "active" } }, "required": ["state"] },
+      "then": { "not": { "required": ["committed_at"] } }
+    },
+    {
+      "if": { "properties": { "state": { "const": "committed" } }, "required": ["state"] },
+      "then": { "required": ["committed_at"] }
+    }
+  ]
+}

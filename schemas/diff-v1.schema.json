@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/salmanchrayti/chronosbox/blob/main/schemas/diff-v1.schema.json",
+  "title": "ChronosBox filesystem diff v1",
+  "description": "The JSON array emitted by chronos diff --json and chronos tx-diff --json.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/change"
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "mode"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["file", "directory", "symlink"] },
+        "mode": { "type": "integer", "minimum": 0, "maximum": 511 },
+        "mod_time_unix_nano": { "type": "integer" },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "link_target": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "file" } }, "required": ["kind"] },
+          "then": { "required": ["sha256"], "not": { "required": ["link_target"] } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "directory" } }, "required": ["kind"] },
+          "then": { "not": { "anyOf": [{ "required": ["size"] }, { "required": ["sha256"] }, { "required": ["link_target"] }] } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "symlink" } }, "required": ["kind"] },
+          "then": { "required": ["link_target"], "not": { "anyOf": [{ "required": ["size"] }, { "required": ["sha256"] }, { "required": ["mod_time_unix_nano"] }] } }
+        }
+      ]
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["added", "modified", "deleted"] },
+        "before": { "$ref": "#/$defs/entry" },
+        "after": { "$ref": "#/$defs/entry" }
+      },
+      "oneOf": [
+        { "properties": { "status": { "const": "added" } }, "required": ["after"], "not": { "required": ["before"] } },
+        { "properties": { "status": { "const": "deleted" } }, "required": ["before"], "not": { "required": ["after"] } },
+        { "properties": { "status": { "const": "modified" } }, "required": ["before", "after"] }
+      ]
+    }
+  }
+}

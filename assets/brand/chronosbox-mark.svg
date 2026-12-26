@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+  <title id="title">ChronosBox</title>
+  <desc id="desc">A geometric blue archive box with a clock face, representing reviewable filesystem transactions.</desc>
+  <defs>
+    <linearGradient id="box" x1="120" y1="110" x2="510" y2="530" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#55C7F4"/>
+      <stop offset="1" stop-color="#2863D8"/>
+    </linearGradient>
+    <linearGradient id="face" x1="215" y1="170" x2="440" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#152B50"/>
+      <stop offset="1" stop-color="#0A1730"/>
+    </linearGradient>
+  </defs>
+  <path d="M320 70 535 184v272L320 570 105 456V184L320 70Z" fill="#0B1730" stroke="#55C7F4" stroke-width="12" stroke-linejoin="round"/>
+  <path d="m105 184 215 116 215-116M320 300v270" fill="none" stroke="#55C7F4" stroke-width="12" stroke-linejoin="round"/>
+  <path d="m174 221 146 79 146-79v202l-146 78-146-78V221Z" fill="url(#box)" opacity=".96"/>
+  <circle cx="320" cy="309" r="105" fill="url(#face)" stroke="#D7F4FF" stroke-width="12"/>
+  <path d="M320 240v72l54 34" fill="none" stroke="#72D8FF" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="320" cy="309" r="10" fill="#FFFFFF"/>
+  <path d="M320 184v18M445 309h-18M320 434v-18M195 309h18" stroke="#D7F4FF" stroke-width="10" stroke-linecap="round"/>
+</svg>
